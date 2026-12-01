@@ -1,3 +1,5 @@
+import { buildCrudFormSectionSinkEnrichers } from '../crud/form-sections/extension-sinks'
+import { getCrudFormSectionManifest, registerCrudFormSectionManifest } from '../crud/form-sections/manifest'
 import type { BootstrapData, BootstrapOptions } from './types'
 import { registerOrmEntities } from '../db/mikro'
 import { registerAppDiRegistrar, registerDiRegistrars } from '../di/container'
@@ -6,6 +8,7 @@ import { registerEntityIds } from '../encryption/entityIds'
 import { registerEntityFields } from '../encryption/entityFields'
 import { registerSearchModuleConfigs } from '../../modules/search'
 import { registerAnalyticsModuleConfigs } from '../../modules/analytics'
+import { registerEventModuleConfigs } from '../../modules/events'
 import { registerCodeWorkflowEntries } from '../../modules/workflows/code-registry'
 import { registerResponseEnrichers } from '../crud/enricher-registry'
 import { registerApiInterceptors } from '../crud/interceptor-registry'
@@ -49,6 +52,7 @@ export function createBootstrap(data: BootstrapData, options: BootstrapOptions =
 
     // === 2. Modules registry (required by i18n, query engine, dashboards, CLI) ===
     registerModules(data.modules)
+    if (data.eventModuleConfigs) registerEventModuleConfigs(data.eventModuleConfigs)
     clearRegisteredIntegrations()
     for (const module of data.modules) {
       if (module.integrations?.length) {
@@ -109,6 +113,12 @@ export function createBootstrap(data: BootstrapData, options: BootstrapOptions =
       registerCommandInterceptors(data.commandInterceptorEntries)
     }
 
+    if (data.crudFormSectionServerModules) {
+      registerCrudFormSectionManifest(data.crudFormSectionServerModules)
+      const sinkEnrichers = buildCrudFormSectionSinkEnrichers(getCrudFormSectionManifest())
+      if (sinkEnrichers.length) registerResponseEnrichers([...(data.enricherEntries ?? []), ...sinkEnrichers])
+    }
+
     // === 6f.1. Command loaders (for lazy command handler registration) ===
     if (data.commandLoaderEntries) {
       registerCommandLoaders(data.commandLoaderEntries)
@@ -143,9 +153,14 @@ async function registerWidgetsAndOptionalPackages(data: BootstrapData, options: 
   // browser-facing UI registries. API-only bootstraps avoid loading @open-mercato/ui.
   try {
     const coreInjection = await import('@open-mercato/core/modules/widgets/lib/injection')
-    if (!options.skipCoreInjectionWidgets) {
-      coreInjection.registerCoreInjectionWidgets(data.injectionWidgetEntries)
-    }
+    // A partitioned runtime still needs its own entries — server-side resolvers read this
+    // registry on request paths — it just must not shrink what a fuller partition already
+    // published in the same process. Merge does both; skipping registration altogether left
+    // API-only processes with an unregistered registry that throws on first read.
+    coreInjection.registerCoreInjectionWidgets(
+      data.injectionWidgetEntries,
+      options.skipCoreInjectionWidgets ? { mode: 'merge' } : undefined,
+    )
     coreInjection.registerCoreInjectionTables(data.injectionTables, data.injectionWidgetEntries)
     coreInjection.registerEnabledModuleIds(
       data.modules.map((module) => module.id).filter((id): id is string => typeof id === 'string' && id.length > 0),

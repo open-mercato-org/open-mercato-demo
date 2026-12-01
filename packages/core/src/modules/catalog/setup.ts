@@ -18,10 +18,14 @@ export const setup: ModuleSetupConfig = {
     employee: [
       'catalog.products.view',
       'catalog.products.manage',
+      'catalog.services.view',
+      'catalog.services.manage',
       'catalog.categories.view',
       'catalog.categories.manage',
       'catalog.variants.manage',
       'catalog.pricing.manage',
+      'catalog.price_history.view',
+      'catalog.settings.view',
     ],
   },
 }

@@ -102,6 +102,7 @@ function ciphertextRow(overrides: Record<string, unknown> = {}) {
     appearance_color: null,
     source: null,
     duration_minutes: null,
+    timezone: 'America/New_York',
     location: 'enc:v1:location',
     all_day: null,
     recurrence_rule: null,
@@ -150,6 +151,15 @@ beforeEach(() => {
 })
 
 describe('interactions list — decrypts every encryption-map field (#5945)', () => {
+  test('returns body format without interpreting or changing the decrypted body', async () => {
+    listRows = [ciphertextRow({ body_format: 'markdown' })]
+    decryptedInteractions = [decryptedInteraction({ body: 'Follow up&#x20;' })]
+
+    const [item] = await listItems()
+
+    expect(item).toMatchObject({ body: 'Follow up&#x20;', bodyFormat: 'markdown' })
+  })
+
   test('a map extended beyond title/body returns plaintext for the added fields', async () => {
     mockGetEncryptedFieldNames.mockImplementation(async () => ['title', 'body', 'location', 'participants'])
 
@@ -157,6 +167,7 @@ describe('interactions list — decrypts every encryption-map field (#5945)', ()
 
     expect(item.location).toBe('https://meet.example.test/room-42')
     expect(item.participants).toEqual(decryptedParticipants)
+    expect(item.timezone).toBe('America/New_York')
     expect(item.title).toBe('Quarterly review')
     expect(item.body).toBe('Agenda and notes')
   })

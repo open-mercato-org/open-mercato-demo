@@ -1,7 +1,8 @@
+import { isDeepStrictEqual } from 'node:util'
 import { registerCommand, type CommandHandler } from '@open-mercato/shared/lib/commands'
 import type { CommandRuntimeContext } from '@open-mercato/shared/lib/commands'
 import { buildChanges } from '@open-mercato/shared/lib/commands/helpers'
-import { CrudHttpError, notFound } from '@open-mercato/shared/lib/crud/errors'
+import { CrudHttpError, isUniqueViolation, notFound } from '@open-mercato/shared/lib/crud/errors'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import type { EntityManager } from '@mikro-orm/postgresql'
 import { invalidateDictionaryCache } from '../api/dictionaries/cache'
@@ -26,8 +27,11 @@ import {
 } from './shared'
 import { resolveRedoSnapshot } from '@open-mercato/shared/lib/commands/redo'
 import { createLogger } from '@open-mercato/shared/lib/logger'
+import { buildOptimisticLockConflictBody, enforceCommandOptimisticLockWithGuards } from '@open-mercato/shared/lib/crud/optimistic-lock-command'
+import { calendarEventTypeBehaviorSchema, type CalendarEventTypeBehavior } from '../calendar-event-types'
 
 const logger = createLogger('customers')
+const dictionaryEntryResourceKind = 'customers.dictionary_entry'
 
 type CustomerDictionaryEntrySnapshot = {
   id: string
@@ -39,11 +43,24 @@ type CustomerDictionaryEntrySnapshot = {
   label: string
   color: string | null
   icon: string | null
+  behavior: CalendarEventTypeBehavior | null
 }
 
 type CustomerDictionaryEntryUndoPayload = {
   before?: CustomerDictionaryEntrySnapshot | null
   after?: CustomerDictionaryEntrySnapshot | null
+}
+
+const nullableCalendarEventTypeBehaviorSchema = calendarEventTypeBehaviorSchema.nullable()
+
+function calendarEventTypeBehaviorsEqual(
+  left: CalendarEventTypeBehavior | null,
+  right: CalendarEventTypeBehavior | null,
+): boolean {
+  const parsedLeft = nullableCalendarEventTypeBehaviorSchema.safeParse(left)
+  const parsedRight = nullableCalendarEventTypeBehaviorSchema.safeParse(right)
+  if (parsedLeft.success && parsedRight.success) return isDeepStrictEqual(parsedLeft.data, parsedRight.data)
+  return isDeepStrictEqual(left, right)
 }
 
 function buildRoleTypeInUseError(usageCount: number, ownerAssignments: number, relationshipAssignments: number) {
@@ -87,7 +104,25 @@ function toSnapshot(entry: CustomerDictionaryEntry): CustomerDictionaryEntrySnap
     label: entry.label,
     color: entry.color ?? null,
     icon: entry.icon ?? null,
+    behavior: entry.activityTypeBehavior ?? null,
   }
+}
+
+function buildDictionaryChanges(
+  before: CustomerDictionaryEntrySnapshot,
+  after: CustomerDictionaryEntrySnapshot,
+  keys: readonly (keyof CustomerDictionaryEntrySnapshot)[],
+): Record<string, { from: unknown; to: unknown }> {
+  const scalarKeys = keys.filter((key) => key !== 'behavior')
+  const changes = buildChanges(
+    before as unknown as Record<string, unknown>,
+    after as unknown as Record<string, unknown>,
+    scalarKeys,
+  )
+  if (keys.includes('behavior') && !calendarEventTypeBehaviorsEqual(before.behavior, after.behavior)) {
+    changes.behavior = { from: before.behavior, to: after.behavior }
+  }
+  return changes
 }
 
 async function loadSnapshot(
@@ -108,6 +143,7 @@ function applySnapshot(entry: CustomerDictionaryEntry, snapshot: CustomerDiction
   entry.label = snapshot.label
   entry.color = snapshot.color
   entry.icon = snapshot.icon
+  entry.activityTypeBehavior = snapshot.behavior
 }
 
 async function invalidateCache(
@@ -138,6 +174,11 @@ type CreateResult = {
   before?: CustomerDictionaryEntrySnapshot | null
 }
 
+function activityTypeCreateConflict(entry: CustomerDictionaryEntry): CrudHttpError {
+  const currentVersion = entry.updatedAt.toISOString()
+  return new CrudHttpError(409, buildOptimisticLockConflictBody(currentVersion, currentVersion))
+}
+
 const createDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryCreateInput, CreateResult> = {
   id: 'customers.dictionaryEntries.create',
   async execute(rawInput, ctx) {
@@ -150,24 +191,19 @@ const createDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryCreate
     const label = parsed.label?.trim() || value.value
     const color = sanitizeColor(parsed.color)
     const icon = sanitizeIcon(parsed.icon)
-
-    const existing = await findOneWithDecryption(
-      em,
-      CustomerDictionaryEntry,
-      {
-        tenantId: parsed.tenantId,
-        organizationId: parsed.organizationId,
-        kind: parsed.kind,
-        normalizedValue: value.normalized,
-      },
-      {},
-      {
-        tenantId: parsed.tenantId,
-        organizationId: parsed.organizationId,
-      },
-    )
+    const behavior = parsed.behavior
+    const scope = { tenantId: parsed.tenantId, organizationId: parsed.organizationId }
+    const entryFilter = { ...scope, kind: parsed.kind, normalizedValue: value.normalized }
+    const existing = await findOneWithDecryption(em, CustomerDictionaryEntry, entryFilter, {}, scope)
 
     if (existing) {
+      if (parsed.createOnly) throw activityTypeCreateConflict(existing)
+      await enforceCommandOptimisticLockWithGuards(ctx.container, {
+        resourceKind: dictionaryEntryResourceKind,
+        resourceId: existing.id,
+        current: existing.updatedAt,
+        request: ctx.request ?? null,
+      })
       const before = toSnapshot(existing)
       let changed = false
 
@@ -183,10 +219,15 @@ const createDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryCreate
         existing.icon = icon ?? null
         changed = true
       }
+      if (behavior !== undefined && !isDeepStrictEqual(existing.activityTypeBehavior ?? null, behavior)) {
+        existing.activityTypeBehavior = behavior
+        changed = true
+      }
 
       if (changed) {
         existing.updatedAt = new Date()
         await em.flush()
+        await invalidateCache(ctx, toSnapshot(existing))
         return {
           entryId: existing.id,
           tenantId: parsed.tenantId,
@@ -214,9 +255,19 @@ const createDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryCreate
       label,
       color: color ?? null,
       icon: icon ?? null,
+      activityTypeBehavior: behavior ?? null,
     })
     em.persist(entry)
-    await em.flush()
+    try {
+      await em.flush()
+    } catch (error) {
+      if (parsed.createOnly && isUniqueViolation(error, 'customer_dictionary_entries_unique')) {
+        const winner = await findOneWithDecryption(em.fork(), CustomerDictionaryEntry, entryFilter, {}, scope)
+        if (winner) throw activityTypeCreateConflict(winner)
+      }
+      throw error
+    }
+    await invalidateCache(ctx, toSnapshot(entry))
 
     return {
       entryId: entry.id,
@@ -254,10 +305,10 @@ const createDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryCreate
     if (result.mode === 'updated') {
       const before = result.before ?? null
       if (!before) return null
-      const changes = buildChanges(
-        before as unknown as Record<string, unknown>,
-        after as unknown as Record<string, unknown>,
-        ['label', 'color', 'icon']
+      const changes = buildDictionaryChanges(
+        before,
+        after,
+        ['label', 'color', 'icon', 'behavior']
       )
       if (!changes || Object.keys(changes).length === 0) return null
       return {
@@ -333,6 +384,7 @@ const createDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryCreate
           label: before.label,
           color: before.color,
           icon: before.icon,
+          activityTypeBehavior: before.behavior,
         })
         em.persist(entry)
       } else {
@@ -369,6 +421,7 @@ const createDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryCreate
         label: after.label,
         color: after.color,
         icon: after.icon,
+        activityTypeBehavior: after.behavior,
       })
       em.persist(entry)
     } else {
@@ -427,6 +480,13 @@ const updateDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryUpdate
     if (!entry || entry.organizationId !== parsed.organizationId || entry.tenantId !== parsed.tenantId || entry.kind !== parsed.kind) {
       throw notFound('Dictionary entry not found')
     }
+
+    await enforceCommandOptimisticLockWithGuards(ctx.container, {
+      resourceKind: 'customers.dictionary_entry',
+      resourceId: entry.id,
+      current: entry.updatedAt,
+      request: ctx.request ?? null,
+    })
 
     let changed = false
 
@@ -499,9 +559,18 @@ const updateDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryUpdate
       }
     }
 
+    if (
+      parsed.behavior !== undefined &&
+      !isDeepStrictEqual(entry.activityTypeBehavior ?? null, parsed.behavior)
+    ) {
+      entry.activityTypeBehavior = parsed.behavior
+      changed = true
+    }
+
     if (changed) {
       entry.updatedAt = new Date()
       await em.flush()
+      await invalidateCache(ctx, toSnapshot(entry))
     }
 
     return {
@@ -522,10 +591,10 @@ const updateDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryUpdate
     const before = snapshots.before as CustomerDictionaryEntrySnapshot | undefined
     const after = snapshots.after as CustomerDictionaryEntrySnapshot | undefined
     if (!before || !after || !result.changed) return null
-    const changes = buildChanges(
-      before as unknown as Record<string, unknown>,
-      after as unknown as Record<string, unknown>,
-      ['value', 'label', 'color', 'icon']
+    const changes = buildDictionaryChanges(
+      before,
+      after,
+      ['value', 'label', 'color', 'icon', 'behavior']
     )
     if (!changes || Object.keys(changes).length === 0) return null
     const { translate } = await resolveTranslations()
@@ -571,6 +640,7 @@ const updateDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryUpdate
         label: before.label,
         color: before.color,
         icon: before.icon,
+        activityTypeBehavior: before.behavior,
       })
       em.persist(entry)
     } else {
@@ -613,6 +683,12 @@ const deleteDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryDelete
     if (!entry || entry.organizationId !== parsed.organizationId || entry.tenantId !== parsed.tenantId || entry.kind !== parsed.kind) {
       throw notFound('Dictionary entry not found')
     }
+    await enforceCommandOptimisticLockWithGuards(ctx.container, {
+      resourceKind: 'customers.dictionary_entry',
+      resourceId: entry.id,
+      current: entry.updatedAt,
+      request: ctx.request ?? null,
+    })
     if (entry.kind === 'person_company_role') {
       const usage = await loadRoleTypeUsage(em, {
         tenantId: entry.tenantId,
@@ -629,6 +705,7 @@ const deleteDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryDelete
     }
     em.remove(entry)
     await em.flush()
+    await invalidateCache(ctx, toSnapshot(entry))
     return { entryId: entry.id }
   },
   buildLog: async ({ snapshots }) => {
@@ -675,6 +752,7 @@ const deleteDictionaryEntryCommand: CommandHandler<CustomerDictionaryEntryDelete
         label: before.label,
         color: before.color,
         icon: before.icon,
+        activityTypeBehavior: before.behavior,
       })
       em.persist(entry)
     } else {

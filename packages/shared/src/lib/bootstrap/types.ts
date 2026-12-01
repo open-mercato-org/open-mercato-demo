@@ -1,3 +1,4 @@
+import type { CrudFormSectionServerModule } from '../../modules/form-sections'
 import type { AppDiRegistrar, DiRegistrar } from '../di/container'
 import type { EntityIds } from '../encryption/entityIds'
 import type { EntityFieldsRegistry } from '../encryption/entityFields'
@@ -5,6 +6,7 @@ import type { Module, ModuleDashboardWidgetEntry, ModuleInjectionWidgetEntry } f
 import type { ModuleInjectionTable } from '../../modules/widgets/injection'
 import type { SearchModuleConfig } from '../../modules/search'
 import type { AnalyticsModuleConfig } from '../../modules/analytics'
+import type { EventModuleConfig } from '../../modules/events'
 import type { EntityClass, EntitySchema } from '@mikro-orm/core'
 
 export type OrmEntity = EntityClass<unknown> | EntitySchema<unknown>
@@ -47,6 +49,7 @@ export interface NotificationHandlerBootstrapEntry {
 export type CommandLoaderBootstrapEntry = import('../commands/registry').CommandLoader
 
 export interface BootstrapData {
+  crudFormSectionServerModules?: readonly CrudFormSectionServerModule[]
   modules: Module[]
   entities: OrmEntity[]
   diRegistrars: (DiRegistrar | undefined)[]
@@ -57,6 +60,7 @@ export interface BootstrapData {
   injectionTables: InjectionTableEntry[]
   searchModuleConfigs: SearchModuleConfig[]
   analyticsModuleConfigs?: AnalyticsModuleConfig[]
+  eventModuleConfigs?: EventModuleConfig[]
   enricherEntries?: EnricherBootstrapEntry[]
   interceptorEntries?: InterceptorBootstrapEntry[]
   componentOverrideEntries?: ComponentOverrideBootstrapEntry[]
@@ -73,7 +77,11 @@ export interface BootstrapOptions {
   registrationKey?: string
   /** Skip browser-facing dashboard/injection registries in API-only runtimes. */
   skipUiRegistries?: boolean
-  /** Keep an existing core injection-widget registry intact in partitioned runtimes. */
+  /**
+   * Keep an existing core injection-widget registry intact in partitioned runtimes: this
+   * bootstrap's entries are merged in rather than published as the whole registry, so a
+   * partition that registers second never shrinks what the first one already exposed.
+   */
   skipCoreInjectionWidgets?: boolean
   onRegistrationComplete?: () => void
   appDiRegistrar?: AppDiRegistrar

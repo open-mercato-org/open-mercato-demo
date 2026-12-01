@@ -13,6 +13,8 @@ import { officialModuleEntries } from './official-modules.generated'
 export type ModuleEntry = {
   id: string
   from?: '@open-mercato/core' | '@app' | string
+  locator?: string
+  packageName?: string
   overrides?: ModuleOverrides
 }
 
@@ -94,6 +96,17 @@ export const enabledModules: ModuleEntry[] = [
   // case'). Run the om-refresh-standalone-harness skill to add that coverage,
   // then enable it in the template.
   { id: 'availability', from: '@open-mercato/core' },
+  // Ecommerce store module (SPEC-029): store, hostname and channel binding,
+  // buyer-context resolution and the public storefront read API.
+  { id: 'ecommerce', from: '@open-mercato/core' },
+  // Promotions engine (SPEC-055): rule-condition trees, codes, cart effect resolution.
+  { id: 'promotions', from: '@open-mercato/core' },
+  // Channel-agnostic basket module (cart-module spec): priced lines, promotions,
+  // totals, token-bound public access. Requires catalog, sales and customer_groups.
+  { id: 'cart', from: '@open-mercato/core' },
+  // Staff-authored priced proposals on a buyer's basket, accepted as a cart merge
+  // (.ai/specs/2026-09-22-assisted-selling.md). Requires cart.
+  { id: 'assisted_selling', from: '@open-mercato/core' },
   { id: 'api_keys', from: '@open-mercato/core' },
   { id: 'devices', from: '@open-mercato/core' },
   { id: 'dictionaries', from: '@open-mercato/core' },
@@ -109,6 +122,8 @@ export const enabledModules: ModuleEntry[] = [
   { id: 'workflows', from: '@open-mercato/core' },
   { id: 'search', from: '@open-mercato/search' },
   { id: 'currencies', from: '@open-mercato/core' },
+  { id: 'ledger', from: '@open-mercato/core' },
+  { id: 'sales_invoices_gl_posting', from: '@open-mercato/core' },
   { id: 'planner', from: '@open-mercato/core' },
   { id: 'resources', from: '@open-mercato/core' },
   { id: 'staff', from: '@open-mercato/core' },
@@ -137,13 +152,17 @@ export const enabledModules: ModuleEntry[] = [
   { id: 'checkout', from: '@open-mercato/checkout' },
   { id: 'documents', from: '@open-mercato/documents' },
   { id: 'gateway_stripe', from: '@open-mercato/gateway-stripe' },
+  { id: 'gateway_autopay', from: '@open-mercato/gateway-autopay' },
+  { id: 'gateway_tpay', from: '@open-mercato/gateway-tpay' },
   // Per-user email channels for the Communications Hub (SPEC-045d / email
   // integration spec). Each provider package registers its `ChannelAdapter`
   // at import time via `setup.ts`; the hub picks them up by `providerKey`.
   { id: 'channel_resend', from: '@open-mercato/channel-resend' },
   { id: 'channel_ses', from: '@open-mercato/channel-ses' },
+  { id: 'channel_smtp', from: '@open-mercato/channel-smtp' },
   { id: 'channel_imap', from: '@open-mercato/channel-imap' },
   { id: 'channel_gmail', from: '@open-mercato/channel-gmail' },
+  { id: 'channel_ms365', from: '@open-mercato/channel-ms365' },
   // Mobile push providers for the push_notifications channel. Each registers a
   // `push` ChannelAdapter at import time; the push delivery strategy routes each
   // device to the channel whose providerKey matches its push_provider.
@@ -155,8 +174,11 @@ export const enabledModules: ModuleEntry[] = [
   // optional AI auto-reply subscriber.
   { id: 'channel_discord', from: '@open-mercato/channel-discord' },
   { id: 'sync_akeneo', from: '@open-mercato/sync-akeneo' },
+  { id: 'sync_shopify', from: '@open-mercato/sync-shopify' },
+  { id: 'gus_regon', from: '@open-mercato/gus-regon' },
   { id: 'tillio', from: '@open-mercato/tillio' },
   { id: 'shipping_carriers', from: '@open-mercato/core' },
+  { id: 'carrier_inpost', from: '@open-mercato/carrier-inpost' },
   { id: 'eudr', from: '@open-mercato/core' },
   { id: 'webhooks', from: '@open-mercato/webhooks' },
   // Same-origin OTLP proxy for browser RUM spans; inert unless
@@ -181,6 +203,21 @@ export const enabledModules: ModuleEntry[] = [
       nav: parseBooleanWithDefault(process.env.OM_INTEGRATION_TEST, false)
         ? { groupOrder: ['example.nav.group'] }
         : undefined,
+      // An empty setup override is a no-op that still makes the setup domain dispatch, which is what
+      // TC-AUTH-SETUP-OVERRIDE-I18N-001 needs to guard locale-only registrations (#7243).
+      setup: parseBooleanWithDefault(process.env.OM_INTEGRATION_TEST, false) ? {} : undefined,
+      widgets: {
+        // Client-side override probe (#5844). Deliberately ungated: a `process.env.OM_*`
+        // guard would resolve on the server and evaluate to `false` in the browser, where
+        // Next inlines no server-only value — the widget would then reappear the moment
+        // `ClientBootstrap` re-registered the injection registry, and the probe would
+        // report a product bug that is really a probe bug.
+        //
+        // Keyed by the generated registry `key`, NOT by `example.injection.override-probe`:
+        // injection tables reference the `widgetId`, so this spelling only reaches the
+        // table filter through the alias resolution added for #5152.
+        injection: { 'example:override-probe:widget': null },
+      },
       routes: {
         api: {
           'GET /api/example/override-probe': {
@@ -195,8 +232,11 @@ export const enabledModules: ModuleEntry[] = [
       },
     },
   },
-  { id: 'ratelimit_probe', from: '@app' },
 ]
+
+if (parseBooleanWithDefault(process.env.OM_INTEGRATION_TEST, false)) {
+  enabledModules.push({ id: 'ratelimit_probe', from: '@app' })
+}
 
 // Official modules activated via official-modules.json / official-modules.local.json
 // (managed by `yarn official-modules`; backed by the external/official-modules submodule).
@@ -217,10 +257,16 @@ const enterpriseSsoEnabled = parseBooleanWithDefault(process.env.OM_ENABLE_ENTER
 const enterpriseSecurityEnabled = parseBooleanWithDefault(process.env.OM_ENABLE_ENTERPRISE_MODULES_SECURITY, false)
 const enterpriseAgentsEnabled = parseBooleanWithDefault(process.env.OM_ENABLE_ENTERPRISE_MODULES_AGENTS, false)
 
+if (parseBooleanWithDefault(process.env.OM_TENANT_RLS, false) && !enterpriseModulesEnabled) {
+  throw new Error('[internal] OM_TENANT_RLS requires enterprise modules to be enabled before generation and startup')
+}
+
 if (enterpriseModulesEnabled) {
   enabledModules.push(
+    { id: 'tenant_boundaries', from: '@open-mercato/enterprise' },
     { id: 'record_locks', from: '@open-mercato/enterprise' },
     { id: 'system_status_overlays', from: '@open-mercato/enterprise' },
+    { id: 'maintenance', from: '@open-mercato/enterprise' },
   )
 }
 
@@ -238,4 +284,8 @@ if (enterpriseModulesEnabled && enterpriseAgentsEnabled) {
   // brand-new module (see apps/mercato/src/modules/agent_examples/README.md).
   // It imports the orchestrator SDK, so it is only enabled alongside it.
   enabledModules.push({ id: 'agent_examples', from: '@app' })
+}
+
+if (enterpriseModulesEnabled && parseBooleanWithDefault(process.env.OM_ENABLE_ENTERPRISE_MODULES_BACKUPS, false)) {
+  enabledModules.push({ id: 'backups', from: '@open-mercato/enterprise' })
 }

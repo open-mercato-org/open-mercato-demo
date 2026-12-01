@@ -1,6 +1,4 @@
-import { addMinutes } from 'date-fns/addMinutes'
-import { endOfDay } from 'date-fns/endOfDay'
-import { startOfDay } from 'date-fns/startOfDay'
+import { projectCalendarInteractionTiming } from '@open-mercato/core/helpers/calendar/interactionTiming'
 import type {
   CalendarInteractionPayload,
   CalendarItem,
@@ -11,8 +9,6 @@ import type {
 } from '../../components/calendar/types'
 import { categoryOf } from './categories'
 import { participantActorKey } from './participantIdentity'
-
-const DEFAULT_DURATION_MINUTES = 30
 
 function narrowStatus(status: string): CalendarItemStatus {
   if (status === 'done') return 'done'
@@ -63,15 +59,8 @@ export function mapInteractionToCalendarItem(
   payload: CalendarInteractionPayload,
   typeColorByType: Record<string, string | null>,
 ): CalendarItem | null {
-  const effectiveStartRaw = payload.occurredAt ?? payload.scheduledAt ?? null
-  if (!effectiveStartRaw) return null
-  const parsedStart = new Date(effectiveStartRaw)
-  if (Number.isNaN(parsedStart.getTime())) return null
-
-  const allDay = payload.allDay === true
-  const durationMinutes = payload.durationMinutes ?? DEFAULT_DURATION_MINUTES
-  const start = allDay ? startOfDay(parsedStart) : parsedStart
-  const end = allDay ? endOfDay(parsedStart) : addMinutes(parsedStart, durationMinutes)
+  const timing = projectCalendarInteractionTiming(payload)
+  if (!timing) return null
 
   const location = payload.location ?? null
   const platform = detectPlatform(location)
@@ -82,9 +71,7 @@ export function mapInteractionToCalendarItem(
     interactionType: payload.interactionType,
     category: categoryOf(payload.interactionType),
     status: narrowStatus(payload.status),
-    start,
-    end,
-    allDay,
+    ...timing,
     location,
     platform,
     locationKind: detectLocationKind(location, platform),

@@ -11,12 +11,10 @@ import { invalidateDictionaryCache } from '../../cache'
 import type { OpenApiRouteDoc } from '@open-mercato/shared/lib/openapi'
 import { readJsonSafe } from '@open-mercato/shared/lib/http/readJsonSafe'
 import { findOneWithDecryption } from '@open-mercato/shared/lib/encryption/find'
-import {
-  runCrudMutationGuardAfterSuccess,
-  validateCrudMutationGuard,
-} from '@open-mercato/shared/lib/crud/mutation-guard'
+import { runRouteMutationGuards } from '@open-mercato/shared/lib/crud/route-mutation-guard'
 import { createLogger } from '@open-mercato/shared/lib/logger'
 import { getCommandInterceptorHttpRejection } from '@open-mercato/shared/lib/commands/errors'
+import { calendarEventTypeBehaviorSchema } from '../../../../calendar-event-types'
 
 const logger = createLogger('customers')
 
@@ -30,8 +28,9 @@ const patchSchema = z
     label: z.string().trim().max(150).optional(),
     color: z.union([z.string().trim(), z.null()]).optional(),
     icon: z.union([z.string().trim(), z.null()]).optional(),
+    behavior: calendarEventTypeBehaviorSchema.nullable().optional(),
   })
-  .refine((input) => input.value !== undefined || input.label !== undefined || input.color !== undefined || input.icon !== undefined, {
+  .refine((input) => input.value !== undefined || input.label !== undefined || input.color !== undefined || input.icon !== undefined || input.behavior !== undefined, {
     message: 'No changes provided',
   })
 
@@ -52,21 +51,28 @@ export async function PATCH(req: Request, ctx: { params?: { kind?: string; id?: 
     }
     const { mappedKind } = mapDictionaryKind(ctx.params?.kind)
     const { id } = paramsSchema.parse({ id: ctx.params?.id })
-    const payload = patchSchema.parse(await readJsonSafe(req, {}))
+    let payload = patchSchema.parse(await readJsonSafe(req, {}))
     const guardUserId = resolveDictionaryActorId(routeContext.auth)
-    const guardResult = await validateCrudMutationGuard(routeContext.container, {
-      tenantId: routeContext.tenantId,
-      organizationId: routeContext.organizationId,
-      userId: guardUserId,
-      resourceKind: 'customers.dictionary_entry',
-      resourceId: id,
-      operation: 'update',
-      requestMethod: req.method,
-      requestHeaders: req.headers,
-      mutationPayload: payload,
+    const guardResult = await runRouteMutationGuards({
+      container: routeContext.container,
+      req,
+      auth: {
+        tenantId: routeContext.tenantId,
+        organizationId: routeContext.organizationId,
+        userId: guardUserId,
+      },
+      input: {
+        resourceKind: 'customers.dictionary_entry',
+        resourceId: id,
+        operation: 'update',
+        mutationPayload: payload,
+      },
     })
-    if (guardResult && !guardResult.ok) {
-      return NextResponse.json(guardResult.body, { status: guardResult.status })
+    if (!guardResult.ok) {
+      return guardResult.response
+    }
+    if (guardResult.modifiedPayload) {
+      payload = patchSchema.parse(guardResult.modifiedPayload)
     }
     const commandBus = (routeContext.container.resolve('commandBus') as CommandBus)
     let commandResult: CommandExecuteResult<{ entryId: string; changed: boolean }>
@@ -81,6 +87,7 @@ export async function PATCH(req: Request, ctx: { params?: { kind?: string; id?: 
           label: payload.label,
           color: payload.color,
           icon: payload.icon,
+          behavior: payload.behavior,
         },
         ctx: routeContext.ctx,
       })) as CommandExecuteResult<{ entryId: string; changed: boolean }>
@@ -103,6 +110,7 @@ export async function PATCH(req: Request, ctx: { params?: { kind?: string; id?: 
               ),
             })
           }
+          if (typeof err.body.code === 'string') throw err
           throw new CrudHttpError(409, { error: routeContext.translate('customers.config.dictionaries.errors.duplicate', 'An entry with this value already exists') })
         }
         if (err.status === 400) {
@@ -141,8 +149,10 @@ export async function PATCH(req: Request, ctx: { params?: { kind?: string; id?: 
       label: entry.label,
       color: entry.color,
       icon: entry.icon,
+      ...(mappedKind === 'activity_type' ? { behavior: entry.activityTypeBehavior ?? null } : {}),
       organizationId: entry.organizationId,
       isInherited: false,
+      updatedAt: entry.updatedAt,
     })
     if (logEntry?.undoToken && logEntry?.id && logEntry?.commandId) {
       response.headers.set(
@@ -158,19 +168,7 @@ export async function PATCH(req: Request, ctx: { params?: { kind?: string; id?: 
         })
       )
     }
-    if (guardResult?.ok && guardResult.shouldRunAfterSuccess) {
-      await runCrudMutationGuardAfterSuccess(routeContext.container, {
-        tenantId: routeContext.tenantId,
-        organizationId: routeContext.organizationId,
-        userId: guardUserId,
-        resourceKind: 'customers.dictionary_entry',
-        resourceId: entry.id,
-        operation: 'update',
-        requestMethod: req.method,
-        requestHeaders: req.headers,
-        metadata: guardResult.metadata ?? null,
-      })
-    }
+    await guardResult.runAfterSuccess(entry.id)
     return response
   } catch (err) {
     if (isCrudHttpError(err)) {
@@ -195,19 +193,23 @@ export async function DELETE(req: Request, ctx: { params?: { kind?: string; id?:
     const { mappedKind } = mapDictionaryKind(ctx.params?.kind)
     const { id } = paramsSchema.parse({ id: ctx.params?.id })
     const guardUserId = resolveDictionaryActorId(routeContext.auth)
-    const guardResult = await validateCrudMutationGuard(routeContext.container, {
-      tenantId: routeContext.tenantId,
-      organizationId: routeContext.organizationId,
-      userId: guardUserId,
-      resourceKind: 'customers.dictionary_entry',
-      resourceId: id,
-      operation: 'delete',
-      requestMethod: req.method,
-      requestHeaders: req.headers,
-      mutationPayload: null,
+    const guardResult = await runRouteMutationGuards({
+      container: routeContext.container,
+      req,
+      auth: {
+        tenantId: routeContext.tenantId,
+        organizationId: routeContext.organizationId,
+        userId: guardUserId,
+      },
+      input: {
+        resourceKind: 'customers.dictionary_entry',
+        resourceId: id,
+        operation: 'delete',
+        mutationPayload: null,
+      },
     })
-    if (guardResult && !guardResult.ok) {
-      return NextResponse.json(guardResult.body, { status: guardResult.status })
+    if (!guardResult.ok) {
+      return guardResult.response
     }
     const commandBus = (routeContext.container.resolve('commandBus') as CommandBus)
     let deleteResult: CommandExecuteResult<{ entryId: string }>
@@ -263,19 +265,7 @@ export async function DELETE(req: Request, ctx: { params?: { kind?: string; id?:
         })
       )
     }
-    if (guardResult?.ok && guardResult.shouldRunAfterSuccess) {
-      await runCrudMutationGuardAfterSuccess(routeContext.container, {
-        tenantId: routeContext.tenantId,
-        organizationId: routeContext.organizationId,
-        userId: guardUserId,
-        resourceKind: 'customers.dictionary_entry',
-        resourceId: id,
-        operation: 'delete',
-        requestMethod: req.method,
-        requestHeaders: req.headers,
-        metadata: guardResult.metadata ?? null,
-      })
-    }
+    await guardResult.runAfterSuccess()
     return response
   } catch (err) {
     if (isCrudHttpError(err)) {
@@ -297,8 +287,10 @@ const dictionaryEntrySchema = z.object({
   label: z.string().nullable().optional(),
   color: z.string().nullable().optional(),
   icon: z.string().nullable().optional(),
+  behavior: calendarEventTypeBehaviorSchema.nullable().optional(),
   organizationId: z.string().uuid().nullable().optional(),
   isInherited: z.boolean().optional(),
+  updatedAt: z.date().or(z.string()).optional(),
 })
 
 const dictionaryDeleteResponseSchema = z.object({

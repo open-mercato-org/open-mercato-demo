@@ -1,3 +1,5 @@
+import { isDatabaseRuntimeEnabled } from '@open-mercato/shared/lib/db/runtime'
+import { resolveScheduleDatabaseContext } from '../lib/databaseContext.js'
 import type { QueuedJob, JobContext, WorkerMeta } from '@open-mercato/queue'
 import { createQueue } from '@open-mercato/queue'
 import { getRedisUrlOrThrow } from '@open-mercato/shared/lib/redis/connection'
@@ -19,6 +21,8 @@ import {
   sanitizeSchedulerTargetPayload,
   validateSchedulerTargetPayload,
 } from '../lib/safeQueueTargets'
+import { describeDisabledSourceModule, isScheduleSourceModuleDisabled } from '../lib/sourceModuleAvailability'
+import { syncScheduleNextRunAt, type ScheduleTimingSnapshot } from '../lib/nextRunSync.js'
 
 const logger = createLogger('scheduler').child({ component: 'worker' })
 
@@ -69,10 +73,33 @@ type RbacServiceLike = {
  * - Checking feature flags and conditions
  * - Enqueuing target job or executing command
  * - Updating last run time
+ * - Mirroring BullMQ's next fire time into nextRunAt once the run is over
  */
 export default async function executeScheduleWorker(
   job: QueuedJob<ExecuteSchedulePayload>,
   ctx: JobContext & HandlerContext,
+): Promise<void> {
+  const execution: ScheduleExecution = { timing: null }
+  try {
+    await executeSchedule(job, ctx, execution)
+  } finally {
+    // Runs on every outcome of a started execution — completed, skipped,
+    // refused or thrown — because BullMQ has consumed the slot either way.
+    // A job rejected before it started (unknown, mismatched or disabled
+    // schedule) never sets the timing and is left alone.
+    const { timing } = execution
+    if (timing) {
+      await syncScheduleNextRunAt(() => ctx.resolve<EntityManager>('em'), timing)
+    }
+  }
+}
+
+type ScheduleExecution = { timing: ScheduleTimingSnapshot | null }
+
+async function executeSchedule(
+  job: QueuedJob<ExecuteSchedulePayload>,
+  ctx: JobContext & HandlerContext,
+  execution: ScheduleExecution,
 ): Promise<void> {
   logger.debug('Processing job', {
     jobId: ctx.jobId,
@@ -132,6 +159,10 @@ export default async function executeScheduleWorker(
     throw new Error('Schedule organization ID mismatch - potential security issue')
   }
 
+  if (isDatabaseRuntimeEnabled() && schedule.scopeType === 'system') {
+    await resolveScheduleDatabaseContext(schedule)
+  }
+
   // Check if schedule is still enabled
   if (!schedule.isEnabled) {
     logger.debug('Schedule is disabled', { scheduleId })
@@ -140,6 +171,28 @@ export default async function executeScheduleWorker(
       tenantId: schedule.tenantId,
       organizationId: schedule.organizationId,
       reason: 'Schedule is disabled',
+    })
+    return
+  }
+
+  // Captured before the target runs: the sync that follows the run must compare
+  // against the timing this execution loaded, not whatever the entity holds later.
+  execution.timing = {
+    scheduleId: schedule.id,
+    tenantId: schedule.tenantId ?? null,
+    organizationId: schedule.organizationId ?? null,
+    scheduleType: schedule.scheduleType,
+    scheduleValue: schedule.scheduleValue,
+    timezone: schedule.timezone,
+  }
+
+  if (isScheduleSourceModuleDisabled(schedule)) {
+    logger.info('Schedule skipped: source module is not enabled', { scheduleId, sourceModule: schedule.sourceModule })
+    await emitSchedulerEvent('scheduler.job.skipped', {
+      id: schedule.id,
+      tenantId: schedule.tenantId,
+      organizationId: schedule.organizationId,
+      reason: describeDisabledSourceModule(schedule),
     })
     return
   }

@@ -34,6 +34,7 @@ type PersonAdapterOptions = {
   selectedEmptyHint: string
   confirmButtonLabel: string
   excludeLinkedCompanyId?: string
+  excludeLinkedDealId?: string
   excludeIds?: string[]
   defaultAvatarIcon?: React.ReactNode
   pageSize?: number
@@ -258,6 +259,9 @@ export function createPersonLinkAdapter(
     if (options.excludeLinkedCompanyId) {
       params.set('excludeLinkedCompanyId', options.excludeLinkedCompanyId)
     }
+    if (options.excludeLinkedDealId) {
+      params.set('excludeLinkedDealId', options.excludeLinkedDealId)
+    }
     const payload = await readApiResultOrThrow<Record<string, unknown>>(
       `/api/customers/people?${params.toString()}`,
     )
@@ -427,7 +431,7 @@ export function createPersonLinkAdapter(
                 <div className="truncate text-xs font-semibold text-foreground">
                   {activity.title}
                   {activity.occurredAt ? (
-                    <span className="text-muted-foreground"> · {formatRelative(activity.occurredAt)}</span>
+                    <span className="text-muted-foreground">, {formatRelative(activity.occurredAt)}</span>
                   ) : null}
                 </div>
                 {activity.summary ? (
