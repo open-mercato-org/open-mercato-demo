@@ -196,6 +196,10 @@ export const enabledModules: ModuleEntry[] = [
     },
   },
   { id: 'ratelimit_probe', from: '@app' },
+  { id: 'bizdev_playbooks', from: '@app' },
+  { id: 'delivery_projects', from: '@app' },
+  { id: 'prospects', from: '@app' },
+  { id: 'outreach', from: '@app' },
 ]
 
 // Official modules activated via official-modules.json / official-modules.local.json
@@ -238,4 +242,5 @@ if (enterpriseModulesEnabled && enterpriseAgentsEnabled) {
   // brand-new module (see apps/mercato/src/modules/agent_examples/README.md).
   // It imports the orchestrator SDK, so it is only enabled alongside it.
   enabledModules.push({ id: 'agent_examples', from: '@app' })
+  enabledModules.push({ id: 'bizdev_agents', from: '@app' })
 }

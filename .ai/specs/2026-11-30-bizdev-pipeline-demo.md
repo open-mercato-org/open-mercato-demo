@@ -234,7 +234,7 @@ All modules use `makeCrudRoute` with OpenAPI, zod validators and `requireFeature
 | 3 | Mia imports `examples/companies.csv` and adds one company by hand. | Three entry paths into the same list. | REQ-02 |
 | 4 | The research runs (auto-started). | Facts show source link, date and confidence. One fact is **Likely** (amber); Alex confirms it in the work list's "To confirm" tab. | REQ-03 |
 | 5 | Open the company. | Seats: #1 champion and #2–#3 backups, each with a rationale. **Promote backup** swaps the ranking. | REQ-04 |
-| 6 | Alex imports his connections CSV and sets the warmth ladder to *Acquaintance* for the champion. | Warmth sub-score and the "Alex knows them (connections import)" chip. | REQ-05 |
+| 6 | Alex imports his connections CSV and sets the warmth ladder to *Ally* for the champion. | Warmth sub-score and the "Alex knows them (connections import)" chip. | REQ-05 |
 | 7 | Open the score card. | Fit / Warmth / Timing with the per-criterion breakdown, weighted score, band **Hot** and next action **Ask for the call**. | REQ-06 |
 | 8 | Open the match panel. | The hook "Dispatch automation" matched. Reason: `industry ∈ {logistics…} ✓ · headcount 200–2000 ✓ · trigger "new COO" 41 days ago ✓ · don't-use: "already a customer of competitor X" ✗`. A second prospect shows **"No hook fits"** and has no draft. | REQ-07/08, rule "no guess" |
 | 9 | Open the draft. | Connection note, 274/299 characters. Alex types "45%" → refused: *"45% is not a published figure of this hook"*. He reverts the edit. | REQ-09, rules "labelled numbers", "text limits" |
@@ -296,6 +296,22 @@ The domain units (P1–P3) are demo-able by hand before any agent exists.
 - RBAC by feature IDs only: roles `bizdev_manager`, `bizdev_owner`, `bizdev_operator`. The agent principal gets read features plus the workflow-safe write commands it needs, and **never** `outreach.drafts.approve` or `outreach.touches.log`.
 - Integration tests ship with each phase.
 
+## Implementation Status
+
+| Phase | Status | Date | Notes |
+|-------|--------|------|-------|
+| P1 — `bizdev_playbooks` + `delivery_projects` + roles/seeds | Done | 2026-11-30 | App modules; roles via `bizdev_playbooks demo:seed` + `auth sync-role-acls` for tenants created before the modules |
+| P2 — `prospects` | Done | 2026-11-30 | |
+| P3 — `outreach` | Done | 2026-11-30 | |
+| P4 — `bizdev_agents` | Done | 2026-11-30 | Agent-principal workaround, see the module spec |
+| P5 — MCP packs, roll-ups, evals, preflight, integration coverage | Done | 2026-11-30 | 35 integration specs (28 domain + 7 agent), 320 unit tests |
+
+Open items:
+- A live demo needs a real LLM provider key and a web-research adapter key; `demo:preflight` checks both.
+- Injected CRM tab labels render raw i18n keys in the dev server (for example `bizdev_agents.tab.title`).
+- Agent integration specs run against a server started with `OM_INTEGRATION_TEST=true OM_BIZDEV_TEST_DOUBLES=1 OM_AI_PROVIDER=bizdev-test-double`, and the Playwright env needs `OM_ENABLE_ENTERPRISE_MODULES=true OM_ENABLE_ENTERPRISE_MODULES_AGENTS=true`.
+
 ## Changelog
 
 - **2026-11-30:** Initial draft from the iForAI requirements PDF. Decisions D1–D10. User answers: live web research only (D2); reuse the CRM plus a new Projects module (D3).
+- **2026-11-30:** Implemented; added Implementation Status and deviations.

@@ -184,6 +184,19 @@ The module meets the umbrella checklist with no exceptions:
 - optimistic locking on strategies, versions and hooks
 - i18n and DS tokens
 
+## Implementation Status
+
+| Phase | Status | Date | Notes |
+|-------|--------|------|-------|
+| P1 — strategies, versions, hooks, matcher, admin UI, roles, seeds | Done | 2026-11-30 | TC-BIZDEV-PB-* passing |
+
+Deviations:
+- Hook rule keys such as `trigger:new_coo` are rewritten to `trigger_new_coo`, because the `business_rules` evaluator does not allow `:` in field paths.
+- The matcher also returns `closestRejection` for the "No hook fits" reason.
+- Added CLI `demo:seed --tenant --org`: it ensures the BizDev roles and seeds the demo strategy and hooks.
+- BizDev roles also get the CRM view/manage features they need (`BIZDEV_CRM_FEATURES`).
+
 ## Changelog
 
 - **2026-11-30:** Initial draft.
+- **2026-11-30:** Implemented; added Implementation Status and deviations.

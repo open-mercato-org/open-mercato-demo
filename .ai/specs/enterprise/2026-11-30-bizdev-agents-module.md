@@ -168,6 +168,21 @@ All of these run with the stub web-research adapter and the Agent Orchestrator t
 - No module ORM relations.
 - Live-only research is confirmed with the user (D2).
 
+## Implementation Status
+
+| Phase | Status | Date | Notes |
+|-------|--------|------|-------|
+| P4 — agents, processes, projection, widgets, history tab | Done | 2026-11-30 | TC-BIZDEV-AG-001..007 passing |
+| P5 — MCP, roll-ups, evals, preflight | Done | 2026-11-30 | |
+
+Deviations:
+- Workflows are TypeScript definitions in `process-workflows/*.ts`, not JSON.
+- The processes use manual triggers (`triggeredBy` manual with a human ref); subscribers start them on domain events.
+- Writes run as separate `<agentId>.writer` principals. The principals named after the agents are disabled, so agent runs do not bind a principal. Reason: on main, `nativeAgentRunner` persists guardrail verdicts with a raw write outside `withAuditedCommand`, which fails the no-bypass check when a principal is bound. The audit trail still shows the agent as actor and the human as on-behalf-of; history strips the suffix. Upstream fix: wrap `persistVerdict` in `withAuditedCommand`.
+- Test seam: `OM_BIZDEV_TEST_DOUBLES=1` + `OM_INTEGRATION_TEST=true` + `OM_AI_PROVIDER=bizdev-test-double`. Process auto-start is off in that mode.
+- Injected CRM tab labels render raw i18n keys (open).
+
 ## Changelog
 
 - **2026-11-30:** Initial draft.
+- **2026-11-30:** Implemented; added Implementation Status and deviations.

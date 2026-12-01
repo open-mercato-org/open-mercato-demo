@@ -113,6 +113,19 @@ The module meets the umbrella checklist:
 - subscribers are idempotent
 - no ORM relations to `customers`
 
+## Implementation Status
+
+| Phase | Status | Date | Notes |
+|-------|--------|------|-------|
+| P1 — projects, members, milestones, templates, conversion subscribers | Done | 2026-11-30 | TC-BIZDEV-DP-* passing |
+
+Deviations:
+- Flat API routes (`leads/from-call`, `settings/ensure-pipeline`, …).
+- The BizDev pipeline id is stored through `moduleConfigService` (`bizdev_pipeline:<orgId>`).
+- `findProjectByDeal` lives in `lib/projectLookup.ts`, so subscribers do not import the commands file (that registered commands twice in workers).
+- The call-booked subscriber skips when the CRM person was deleted.
+
 ## Changelog
 
 - **2026-11-30:** Initial draft.
+- **2026-11-30:** Implemented; added Implementation Status and deviations.

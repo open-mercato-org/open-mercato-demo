@@ -224,6 +224,20 @@ The module meets the umbrella checklist:
 - reads use `findWithDecryption`
 - writes go through customers commands for CRM data
 
+## Implementation Status
+
+| Phase | Status | Date | Notes |
+|-------|--------|------|-------|
+| P2 — companies, facts, seats, connections, warmth, scoring, ownership, work list | Done | 2026-11-30 | TC-BIZDEV-PR-* passing |
+
+Deviations:
+- `prospects` stores an `owner_user_id` snapshot.
+- Re-scoring runs inline after fact or warmth commands, plus the worker and CLI `prospects rescore`.
+- Extra routes for the work list and the confirm queue.
+- Added the undoable command `prospects.person.detach`. Subscribers on `customers.person.deleted` and `customers.company.deleted` clean up; the work list skips prospects whose CRM person no longer exists.
+- `decideTakeOver` accepts an optional `targetUserId`.
+
 ## Changelog
 
 - **2026-11-30:** Initial draft.
+- **2026-11-30:** Implemented; added Implementation Status and deviations.

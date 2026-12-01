@@ -1,0 +1,10 @@
+Notes:
+"When exporting your connection data, you may notice that some of the email addresses are missing. This sample contains fictional people only."
+
+First Name,Last Name,URL,Email Address,Company,Position,Connected On
+Jana,Kowalski,https://www.linkedin.com/in/jana-kowalski-sample,,Nordwind Logistik GmbH,Chief Operating Officer,14 Mar 2023
+Tobias,Brenner,https://www.linkedin.com/in/tobias-brenner-sample,,Alpenfracht AG,Head of Operations,02 Nov 2022
+Marta,Zielinska,https://www.linkedin.com/in/marta-zielinska-sample,,Vistula Cargo Sp. z o.o.,CTO,21 Jun 2024
+Lukas,Hofer,https://www.linkedin.com/in/lukas-hofer-sample,,Donau 3PL GmbH,Director Warehouse Operations,09 Jan 2021
+Sofia,Lindqvist,https://www.linkedin.com/in/sofia-lindqvist-sample,,Fjord Freight AB,VP Supply Chain,30 Sep 2024
+Piotr,Nowicki,https://www.linkedin.com/in/piotr-nowicki-sample,,Baltic Route Logistics,Fleet Manager,17 Feb 2025

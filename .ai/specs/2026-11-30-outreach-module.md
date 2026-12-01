@@ -198,6 +198,20 @@ The module meets the umbrella checklist:
 - the scheduler job is registered through the scheduler service
 - `pageSize` is ≤ 100
 
+## Implementation Status
+
+| Phase | Status | Date | Notes |
+|-------|--------|------|-------|
+| P3 — drafts, four rules, approval, touches, follow-up sweep, booked call | Done | 2026-11-30 | TC-BIZDEV-OU-* passing |
+
+Deviations:
+- Extra feature `outreach.drafts.create` (agent drafts) next to approve.
+- New table `outreach_prospect_holds` for sweep holds; the sweep ignores touches at or before `lastHeldAt`.
+- Strict hook re-match on approval.
+- Extra route `/prospects/:id/overview`.
+- `outreach.call.booked` payload: `{prospectId, personId, companyId, ownerUserId, touchId, tenantId, organizationId}`.
+
 ## Changelog
 
 - **2026-11-30:** Initial draft.
+- **2026-11-30:** Implemented; added Implementation Status and deviations.
