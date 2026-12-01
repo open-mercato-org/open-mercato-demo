@@ -1,3 +1,11 @@
+## Demos
+
+| Demo | Description | Branch |
+|------|-------------|--------|
+| BizDev pipeline | Outbound business development from a targeting strategy to a delivery project. Agents find and research companies on the live web and draft messages from a hook library. A person approves every message before it is sent. | [`feat/bizdev-pipline`](https://github.com/open-mercato-org/open-mercato-demo/tree/feat/bizdev-pipline) |
+| Travel ticket triage | Support tickets for a travel agency. An agent triages each ticket against reservations and knowledge articles and proposes a decision for a consultant to approve. | [`feat/travel-triage-demo`](https://github.com/open-mercato-org/open-mercato-demo/tree/feat/travel-triage-demo) |
+| CRM deal analyzer | AI agents that analyze CRM deals, embedded as a chat on the deals list. Shows agent loop controls and tool use. | [`feat/ai-agents-deal-analyzer-demo`](https://github.com/open-mercato-org/open-mercato-demo/tree/feat/ai-agents-deal-analyzer-demo) |
+
 <p align="center"><img src="./apps/mercato/public/open-mercato.svg" alt="Open Mercato logo" width="72" /></p>
 
 <h1 align="center">Open Mercato</h1>
