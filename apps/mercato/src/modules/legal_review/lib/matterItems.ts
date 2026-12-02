@@ -35,6 +35,7 @@ export function toLegalMatterItem(item: Record<string, unknown>): LegalMatterIte
   return {
     id: String(item.id),
     documentId: String(pick(item, 'document_id', 'documentId')),
+    caseId: readString(pick(item, 'case_id', 'caseId')),
     reference: readString(item.reference) ?? '',
     counterparty: readString(item.counterparty) ?? '',
     purpose: readString(item.purpose),

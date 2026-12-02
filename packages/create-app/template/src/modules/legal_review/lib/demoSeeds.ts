@@ -18,7 +18,7 @@ export type LegalReviewDemoSeedResult = {
   playbookId: string | null
 }
 
-async function resolveDemoOwnerUserId(em: EntityManager, scope: LegalReviewSeedScope): Promise<string | null> {
+export async function resolveDemoOwnerUserId(em: EntityManager, scope: LegalReviewSeedScope): Promise<string | null> {
   const { User } = await import('@open-mercato/core/modules/auth/data/entities')
   const user = await findOneWithDecryption(
     em,
@@ -30,7 +30,7 @@ async function resolveDemoOwnerUserId(em: EntityManager, scope: LegalReviewSeedS
   return user?.id ?? null
 }
 
-async function createDemoDocument(
+export async function createDemoDocument(
   em: EntityManager,
   scope: LegalReviewSeedScope,
   ownerUserId: string,

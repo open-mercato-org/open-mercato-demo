@@ -32,6 +32,22 @@ function buildEm(activeRuns: number) {
 describe('startNdaReviewForMatter', () => {
   beforeEach(() => findOneWithDecryption.mockReset())
 
+  it('skips matters attached to a legal case when asked to (auto-start path)', async () => {
+    findOneWithDecryption.mockResolvedValue({ id: MATTER_ID, documentId: DOCUMENT_ID, caseId: '2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d', stage: 'requested' })
+    const em = buildEm(0)
+    const startRun = jest.fn()
+    const result = await startNdaReviewForMatter(em as unknown as EntityManager, SCOPE, MATTER_ID, startRun, { skipCaseMatters: true })
+    expect(result).toEqual({ started: false, reason: 'case_matter' })
+    expect(startRun).not.toHaveBeenCalled()
+  })
+
+  it('uses the fallback initiator when the matter has no requester', async () => {
+    findOneWithDecryption.mockResolvedValue({ id: MATTER_ID, documentId: DOCUMENT_ID, caseId: null, requestedByUserId: null, stage: 'requested' })
+    const startRun = jest.fn().mockResolvedValue({ id: 'run-1' })
+    await startNdaReviewForMatter(buildEm(0) as unknown as EntityManager, SCOPE, MATTER_ID, startRun, { fallbackInitiatorUserId: USER_ID })
+    expect(startRun).toHaveBeenCalledWith(expect.objectContaining({ initiatedBy: USER_ID }))
+  })
+
   it('starts the NDA review run and moves a requested matter to review', async () => {
     const matter = { id: MATTER_ID, documentId: DOCUMENT_ID, requestedByUserId: USER_ID, stage: 'requested' }
     findOneWithDecryption.mockResolvedValue(matter)

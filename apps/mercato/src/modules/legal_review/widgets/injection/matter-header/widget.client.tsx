@@ -25,6 +25,7 @@ import {
   type LegalMatterHeaderContext,
 } from '../../../lib/matterHeader'
 import { StartReviewDialog } from './StartReviewDialog'
+import { readStartReviewOutcome } from '../../../lib/caseClient'
 
 const MANAGE_FEATURE = 'legal_review.matters.manage'
 
@@ -131,7 +132,7 @@ function readLatestInstance(payload: unknown): { status: string; currentStepId: 
   }
 }
 
-function useReviewProgress(documentId: string | null): ReviewProgress {
+function useReviewProgress(documentId: string | null, restartToken = 0): ReviewProgress {
   const [progress, setProgress] = React.useState<ReviewProgress>('idle')
   const seenRunningRef = React.useRef(false)
   const reloadedRef = React.useRef(false)
@@ -178,7 +179,7 @@ function useReviewProgress(documentId: string | null): ReviewProgress {
       stopped = true
       if (timer) clearTimeout(timer)
     }
-  }, [documentId])
+  }, [documentId, restartToken])
   return progress
 }
 
@@ -203,6 +204,51 @@ function ReviewProgressBar({ progress }: { progress: ReviewProgress }) {
       ) : null}
     </div>
   )
+}
+
+function useRunMatterReview(onStarted: () => void) {
+  const t = useT()
+  const [isStarting, setIsStarting] = React.useState(false)
+  const contextId = 'legal-review-run-review'
+  const { runMutation, retryLastMutation } = useGuardedMutation<{
+    formId: string
+    resourceKind: string
+    resourceId: string
+    retryLastMutation: () => Promise<boolean>
+  }>({ contextId, blockedMessage: t('ui.forms.flash.saveBlocked', 'Save blocked by validation') })
+  const runReview = React.useCallback(async (matterId: string) => {
+    setIsStarting(true)
+    const payload = { matterId }
+    try {
+      const call = await runMutation({
+        operation: () => apiCallOrThrow<unknown>(
+          '/api/legal_review/matters/start-review',
+          { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) },
+          { errorMessage: t('legal_review.cases.review.error', 'Could not start the AI review') },
+        ),
+        context: { formId: contextId, resourceKind: 'legal_review.matter', resourceId: matterId, retryLastMutation },
+        mutationPayload: payload,
+      })
+      const outcome = readStartReviewOutcome(call.result)
+      if (outcome === 'not_started') {
+        flash(t('legal_review.cases.review.notStarted', 'The AI review could not be started'), 'warning')
+        return
+      }
+      flash(
+        outcome === 'started'
+          ? t('legal_review.start.success', 'Review started — results in about a minute')
+          : t('legal_review.cases.review.alreadyRunning', 'An AI review is already running for this document'),
+        outcome === 'started' ? 'success' : 'info',
+      )
+      onStarted()
+    } catch (error) {
+      const message = error instanceof Error && error.message ? error.message : t('legal_review.cases.review.error', 'Could not start the AI review')
+      flash(message, 'error')
+    } finally {
+      setIsStarting(false)
+    }
+  }, [onStarted, retryLastMutation, runMutation, t])
+  return { runReview, isStarting }
 }
 
 type LoadState =
@@ -245,7 +291,13 @@ export default function LegalMatterHeaderWidget({
     if (documentId && event.payload?.documentId === documentId) reload()
   }, [documentId, reload])
   const hasMatter = state.status === 'ready' && state.matter !== null
-  const progress = useReviewProgress(hasMatter ? documentId : null)
+  const [progressToken, setProgressToken] = React.useState(0)
+  const progress = useReviewProgress(hasMatter ? documentId : null, progressToken)
+  const access = useManageAccess()
+  const { runReview, isStarting } = useRunMatterReview(() => {
+    setProgressToken((token) => token + 1)
+    reload()
+  })
 
   React.useEffect(() => {
     if (!documentId) {
@@ -293,6 +345,21 @@ export default function LegalMatterHeaderWidget({
       data-testid="legal-review-matter-header"
     >
       <ReviewProgressBar progress={progress} />
+      {access.canManage && matter.stage === 'requested' && progress === 'idle' ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/40 px-4 py-3 lg:col-span-2"
+          data-testid="legal-review-run-bar"
+        >
+          <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+            <Sparkles className="size-4" aria-hidden="true" />
+            {t('legal_review.header.notReviewed', 'This document has not been reviewed yet.')}
+          </span>
+          <Button type="button" size="sm" onClick={() => void runReview(matter.id)} disabled={isStarting} data-testid="legal-review-run-button">
+            {isStarting ? <Spinner size="sm" /> : null}
+            {t('legal_review.cases.actions.runReview', 'Run AI review')}
+          </Button>
+        </div>
+      ) : null}
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">

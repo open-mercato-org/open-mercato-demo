@@ -2,17 +2,20 @@ import { expect, test, type APIRequestContext } from '@playwright/test'
 import { apiRequest, getAuthToken } from '@open-mercato/core/helpers/integration/api'
 import { readJsonSafe } from '@open-mercato/core/helpers/integration/generalFixtures'
 import { OPTIMISTIC_LOCK_HEADER_NAME } from '@open-mercato/shared/lib/crud/optimistic-lock-headers'
+import { cleanupRegistered, createCase, createCleanupRegistry, createCompany } from './legalCaseFixtures'
 
 /**
  * TC-LEGAL-001: legal matter CRUD and the list-by-document filter the
  * document page header widget relies on.
  *
  * Self-contained: creates two documents and their matters, and removes all of
- * them in `finally`.
+ * them in `finally`. The matters belong to a fixture legal case so the
+ * matter-created subscriber does not start an NDA review run (no agent call,
+ * no workflow instance left behind).
  */
 
 export const integrationMeta = {
-  dependsOnModules: ['legal_review', 'documents'],
+  dependsOnModules: ['legal_review', 'documents', 'customers'],
 }
 
 const MATTERS_PATH = '/api/legal_review/matters'
@@ -69,6 +72,11 @@ async function listByDocument(request: APIRequestContext, token: string, documen
 }
 
 test.describe('TC-LEGAL-001: legal matter CRUD and list by document', () => {
+  const registry = createCleanupRegistry()
+  test.afterAll(async () => {
+    await cleanupRegistered(registry)
+  })
+
   test('creates, filters, updates with optimistic locking and deletes matters', async ({ request }) => {
     const stamp = `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`
     let token: string | null = null
@@ -78,11 +86,14 @@ test.describe('TC-LEGAL-001: legal matter CRUD and list by document', () => {
     let secondMatterId: string | null = null
     try {
       token = await getAuthToken(request, 'admin')
+      const companyId = await createCompany(request, token, `TC-LEGAL-001 Client ${stamp}`, registry)
+      const caseId = (await createCase(request, token, { reference: `LC-${stamp}`.slice(0, 40), title: 'Matter fixture case', clientCompanyId: companyId }, registry)).id
       firstDocumentId = await createDocument(request, token, `TC-LEGAL-001 NDA A ${stamp}`)
       secondDocumentId = await createDocument(request, token, `TC-LEGAL-001 NDA B ${stamp}`)
 
       firstMatterId = await createMatter(request, token, {
         documentId: firstDocumentId,
+        caseId,
         reference: `LG-${stamp}`.slice(0, 32),
         counterparty: 'Northwind Traders',
         purpose: 'Evaluation of a joint logistics pilot',
@@ -93,6 +104,7 @@ test.describe('TC-LEGAL-001: legal matter CRUD and list by document', () => {
       })
       secondMatterId = await createMatter(request, token, {
         documentId: secondDocumentId,
+        caseId,
         reference: `LG-B-${stamp}`.slice(0, 32),
         counterparty: 'Contoso Ltd',
         agreementType: 'one_way_nda',
@@ -149,6 +161,7 @@ test.describe('TC-LEGAL-001: legal matter CRUD and list by document', () => {
       await deleteMatterIfExists(request, token, secondMatterId)
       await deleteDocumentIfExists(request, token, firstDocumentId)
       await deleteDocumentIfExists(request, token, secondDocumentId)
+      await cleanupRegistered(registry)
     }
   })
 })

@@ -57,6 +57,7 @@ const crud = makeCrudRoute({
     fields: [
       'id',
       'document_id',
+      'case_id',
       'reference',
       'counterparty',
       'purpose',
@@ -85,6 +86,7 @@ const crud = makeCrudRoute({
       const filters: Record<string, unknown> = {}
       if (query.id) filters.id = { $eq: query.id }
       if (query.documentId) filters.document_id = { $eq: query.documentId }
+      if (query.caseId) filters.case_id = { $eq: query.caseId }
       if (query.stage) filters.stage = { $eq: query.stage }
       return filters
     },
@@ -101,6 +103,7 @@ const crud = makeCrudRoute({
     schema: legalMatterCreateSchema,
     mapToEntity: (input: LegalMatterCreateInput) => ({
       documentId: input.documentId,
+      caseId: input.caseId ?? null,
       reference: input.reference,
       counterparty: input.counterparty,
       purpose: input.purpose ?? null,

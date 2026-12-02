@@ -20,7 +20,16 @@ export type StartNdaReviewRun = (input: {
 
 export type StartNdaReviewResult =
   | { started: true; instanceId: string; correlationKey: string }
-  | { started: false; reason: 'matter_not_found' | 'already_running' }
+  | { started: false; reason: 'matter_not_found' | 'already_running' | 'case_matter' }
+
+export type StartNdaReviewOptions = {
+  /** Skip matters attached to a legal case (they are reviewed on demand). */
+  skipCaseMatters?: boolean
+  /** The user who starts the run on demand; the run executes under this identity. */
+  initiatorUserId?: string | null
+  /** Used as the run initiator when the matter has no requester. */
+  fallbackInitiatorUserId?: string | null
+}
 
 export async function hasActiveNdaReviewRun(
   em: EntityManager,
@@ -38,7 +47,7 @@ export async function hasActiveNdaReviewRun(
 }
 
 /**
- * Starts the NDA review run for a freshly created matter and moves the matter
+ * Starts the NDA review run for a matter and moves the matter
  * from `requested` to `review`. Skips when a run with the same correlation key
  * is already active, so a replayed `legal_review.matter.created` is harmless.
  */
@@ -47,6 +56,7 @@ export async function startNdaReviewForMatter(
   scope: LegalReviewScope,
   matterId: string,
   startRun: StartNdaReviewRun,
+  options: StartNdaReviewOptions = {},
 ): Promise<StartNdaReviewResult> {
   const matter = await findOneWithDecryption(
     em,
@@ -56,6 +66,7 @@ export async function startNdaReviewForMatter(
     scope,
   )
   if (!matter) return { started: false, reason: 'matter_not_found' }
+  if (options.skipCaseMatters && matter.caseId) return { started: false, reason: 'case_matter' }
 
   const correlationKey = buildNdaReviewCorrelationKey(matter.documentId)
   if (await hasActiveNdaReviewRun(em, scope, correlationKey)) {
@@ -66,7 +77,7 @@ export async function startNdaReviewForMatter(
     workflowId: NDA_REVIEW_WORKFLOW_ID,
     correlationKey,
     initialContext: { documentId: matter.documentId, matterId: matter.id, playbookCode: DEFAULT_NDA_PLAYBOOK_CODE },
-    initiatedBy: matter.requestedByUserId ?? null,
+    initiatedBy: options.initiatorUserId ?? matter.requestedByUserId ?? options.fallbackInitiatorUserId ?? null,
     scope,
   })
 
