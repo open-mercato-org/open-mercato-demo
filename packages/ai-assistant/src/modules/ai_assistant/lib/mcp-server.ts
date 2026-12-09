@@ -362,6 +362,13 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
     writeStderrLine(`[MCP Server] WARN ${directMutationWarning}`)
   }
 
+  // Resolve only when the client goes away: the `mercato` CLI exits the process
+  // as soon as a command returns, which would kill the stdio server at once.
+  const closed = new Promise<void>((resolve) => {
+    transport.onclose = () => resolve()
+    process.stdin.once('end', () => resolve())
+  })
+
   await server.connect(transport)
 
   writeStderrLine('[MCP Server] Connected and ready for requests')
@@ -375,4 +382,7 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
 
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
+
+  await closed
+  writeStderrLine('[MCP Server] Client disconnected')
 }

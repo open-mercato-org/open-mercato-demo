@@ -123,7 +123,7 @@ export async function callDocumentsRoute<T>(
   ctx: DocumentsToolContext,
   handler: DocumentsRouteHandler,
   input: {
-    method: 'GET' | 'POST'
+    method: 'GET' | 'POST' | 'PUT'
     path: string
     params: Record<string, string>
     query?: Record<string, string | number | undefined>

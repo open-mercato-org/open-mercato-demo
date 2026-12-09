@@ -600,7 +600,7 @@ function ToolCallList({ toolCalls }: { toolCalls: AiChatToolCallSnapshot[] }) {
               size="2xs"
               type="button"
               onClick={() => setOpenId(isOpen ? null : call.id)}
-              className="w-full justify-start rounded-none px-2 text-left hover:bg-muted/60"
+              className="w-full min-w-0 shrink justify-start rounded-none px-2 text-left hover:bg-muted/60"
             >
               {isOpen ? (
                 <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
@@ -618,7 +618,7 @@ function ToolCallList({ toolCalls }: { toolCalls: AiChatToolCallSnapshot[] }) {
                   aria-hidden
                 />
               )}
-              <span className="truncate" title={formatToolCaption(call)}>
+              <span className="min-w-0 truncate" title={formatToolCaption(call)}>
                 {formatToolCaption(call)}
               </span>
               <span
@@ -909,7 +909,7 @@ function MessageRow({
       >
         <Icon className="size-4" />
       </div>
-      <div className="flex-1 space-y-1">
+      <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center justify-between gap-2">
           <div className="text-xs font-medium text-muted-foreground">{label}</div>
           <div className="flex items-center gap-1">

@@ -78,6 +78,15 @@ jest.mock('../lib/runtime/nativeTraceCapture', () => {
   }
 })
 
+const emitEventMock = jest.fn<Promise<void>, [string, Record<string, unknown>]>(async () => undefined)
+jest.mock('../events', () => {
+  const actual = jest.requireActual('../events')
+  return {
+    ...actual,
+    emitAgentOrchestratorEvent: (...args: [string, Record<string, unknown>]) => emitEventMock(...args),
+  }
+})
+
 const putArtifactMock = jest.fn<Promise<string | null>, unknown[]>()
 jest.mock('../lib/trace/artifactStore', () => {
   const actual = jest.requireActual('../lib/trace/artifactStore')
@@ -757,7 +766,7 @@ describe('post-run trace capture', () => {
 
     expect(captureNativeRunTraceMock).not.toHaveBeenCalled()
     const callArgs = runAiAgentObjectMock.mock.calls[0][0]
-    expect(callArgs.loop).toBeUndefined()
+    expect(Object.keys(callArgs.loop as Record<string, unknown>)).toEqual(['onStepFinish'])
     expect(callArgs.observe).toBeUndefined()
   })
 })
@@ -1217,7 +1226,7 @@ describe('output pipeline wiring', () => {
 
     await makeService().run('native.no_tool_scope_agent', {}, runCtx)
 
-    expect(runAiAgentObjectMock.mock.calls[0][0]).not.toHaveProperty('loop')
+    expect(Object.keys(runAiAgentObjectMock.mock.calls[0][0].loop as Record<string, unknown>)).toEqual(['onStepFinish'])
     expect('attemptedTools' in checkOutputMock.mock.calls[0][0]).toBe(false)
   })
 
@@ -1298,7 +1307,7 @@ describe('output pipeline wiring', () => {
     expect(persistedQuoteCheck()?.evidence?.rawOutput).toEqual({ status: 'storage_unavailable' })
   })
 
-  it('does not wire the step hook for agents without integrity when trace capture is off', async () => {
+  it('wires only the live-progress step hook for agents without integrity when trace capture is off', async () => {
     process.env.OM_AGENT_TRACE_CAPTURE = 'off'
     registerNativeAgent('native.no_integrity_hook_agent')
     runAiAgentObjectMock.mockResolvedValue(VALID_MODEL_OUTPUT)
@@ -1306,7 +1315,37 @@ describe('output pipeline wiring', () => {
     const service = makeService()
     await service.run('native.no_integrity_hook_agent', {}, runCtx)
 
-    expect(runAiAgentObjectMock.mock.calls[0][0].loop).toBeUndefined()
+    expect(Object.keys(runAiAgentObjectMock.mock.calls[0][0].loop as Record<string, unknown>)).toEqual(['onStepFinish'])
+    expect(captureNativeRunTraceMock).not.toHaveBeenCalled()
+  })
+
+  it('broadcasts run progress at start and per model step, scoped to the workflow invocation', async () => {
+    registerNativeAgent('native.progress_agent')
+    emitEventMock.mockClear()
+    runAiAgentObjectMock.mockImplementation(async (args) => {
+      const loop = args.loop as { onStepFinish: (event: unknown) => Promise<void> }
+      await loop.onStepFinish({
+        toolCalls: [{ toolCallId: 'call-1', toolName: 'documents.get_review_playbook', input: { playbookCode: 'nda' } }],
+        toolResults: [{ toolCallId: 'call-1', toolName: 'documents.get_review_playbook', output: { rules: [] } }],
+        finishReason: 'tool-calls',
+        usage: { inputTokens: 900, outputTokens: 40 },
+      })
+      return VALID_MODEL_OUTPUT
+    })
+
+    await makeService().run('native.progress_agent', {}, { ...runCtx, workflowInstanceId: 'wf-1', stepId: 'ai_review', invocationId: 'inv-1' })
+
+    const progress = emitEventMock.mock.calls
+      .filter(([eventId]) => eventId === 'agent_orchestrator.run.progress')
+      .map(([, payload]) => payload)
+    expect(progress.map((payload) => [payload.kind, payload.tool])).toEqual([
+      ['run', 'run'],
+      ['tool', 'documents.get_review_playbook'],
+      ['model_step', 'model'],
+    ])
+    expect(progress.every((payload) => payload.workflowInstanceId === 'wf-1' && payload.organizationId === 'org-1')).toBe(true)
+    expect(progress.map((payload) => payload.sequence)).toEqual([0, 1, 2])
+    expect(progress[2]).toMatchObject({ inputTokens: 900, outputTokens: 40, stepIndex: 0 })
   })
 })
 

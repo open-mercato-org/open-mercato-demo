@@ -60,6 +60,13 @@ import {
   isNativeTraceCaptureEnabled,
   type NativeStepRecord,
 } from './nativeTraceCapture'
+import {
+  buildNativeRunStartedProgress,
+  buildNativeStepProgress,
+  type NativeRunProgressPayload,
+  type NativeRunProgressScope,
+} from './nativeRunProgress'
+import { emitAgentOrchestratorEvent } from '../../events'
 import { attachModelCallsToSteps, createNativeModelCallCollector } from './nativeModelCallRecorder'
 import { ensureRunIntegritySetSynced, storeRunRawOutput } from './integrityRunSupport'
 import {
@@ -182,6 +189,29 @@ export class NativeAgentRunner {
       definitionHash,
     })
     const commandCtx = withRunAuditCorrelation(baseCommandCtx, ctx, runId, auditAgent)
+
+    // Live progress: the same clientBroadcast `run.progress` event the OpenCode
+    // runner emits per tool call, so a UI can narrate a synchronous native run.
+    // Best-effort — an emit failure never affects the run.
+    const progressScope: NativeRunProgressScope = {
+      runId,
+      agentId,
+      tenantId: ctx.tenantId,
+      organizationId: ctx.organizationId,
+      workflowInstanceId: ctx.workflowInstanceId ?? null,
+      stepId: ctx.stepId ?? null,
+    }
+    let progressSequence = 0
+    let progressStepIndex = 0
+    const emitProgress = (payload: NativeRunProgressPayload): void => {
+      void emitAgentOrchestratorEvent('agent_orchestrator.run.progress', payload).catch((err) => {
+        logger.warn('run.progress emit failed', {
+          agentId,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      })
+    }
+    emitProgress(buildNativeRunStartedProgress(progressScope, progressSequence++))
 
     if (ctx.onRunPersisted) {
       try {
@@ -400,9 +430,18 @@ export class NativeAgentRunner {
       }
     }
     const emitAgentAction = buildAgentActionEmitter()
-    const wireStepFinish =
-      traceEnabled || emitAgentAction !== null || collectToolCalls || parentToolCallSink !== undefined
     const onAgentStepFinish = async (event: unknown): Promise<void> => {
+      try {
+        const progressRecord = buildNativeStepRecord(event, Date.now())
+        const payloads = buildNativeStepProgress(progressScope, progressRecord, progressStepIndex++, progressSequence)
+        progressSequence += payloads.length
+        for (const payload of payloads) emitProgress(payload)
+      } catch (err) {
+        logger.warn('run.progress step mapping failed', {
+          agentId,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
       if (traceEnabled || collectToolCalls || parentToolCallSink) {
         const record = buildNativeStepRecord(event, Date.now())
         if (traceEnabled) stepRecords.push(record)
@@ -555,14 +594,10 @@ export class NativeAgentRunner {
                   trace: { persist: false },
                   ...(ctx.callSettings ? { callSettings: ctx.callSettings } : {}),
                   ...(traceEnabled ? { observe: runObserver } : {}),
-                  ...(wireStepFinish
-                    ? {
-                        loop: {
-                          onStepFinish: onAgentStepFinish,
-                          ...(toolConsultedPrepareStep ? { prepareStep: toolConsultedPrepareStep } : {}),
-                        },
-                      }
-                    : {}),
+                  loop: {
+                    onStepFinish: onAgentStepFinish,
+                    ...(toolConsultedPrepareStep ? { prepareStep: toolConsultedPrepareStep } : {}),
+                  },
                 })
                 // Object mode defaults to `mode: 'generate'`, resolving `.object` directly.
                 if (objectResult.mode === 'stream') {

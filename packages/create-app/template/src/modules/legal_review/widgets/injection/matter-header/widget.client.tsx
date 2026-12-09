@@ -26,6 +26,7 @@ import {
 } from '../../../lib/matterHeader'
 import { StartReviewDialog } from './StartReviewDialog'
 import { readStartReviewOutcome } from '../../../lib/caseClient'
+import { ReviewActivityPanel, type ReviewActivityInstance } from './ReviewActivityPanel'
 
 const MANAGE_FEATURE = 'legal_review.matters.manage'
 
@@ -112,28 +113,38 @@ function StartReviewBar({ documentId, onStarted }: { documentId: string; onStart
   )
 }
 
-const PROGRESS_POLL_MS = 4000
+const PROGRESS_POLL_MS = 2500
 const PROGRESS_MAX_MS = 5 * 60 * 1000
 const PROGRESS_PENDING_MS = 30 * 1000
+const FINISHED_RELOAD_DELAY_MS = 2500
 const ACTIVE_STATUSES = new Set(['RUNNING', 'PAUSED', 'WAITING', 'WAITING_FOR_ACTIVITIES'])
 const AGENT_STEPS = new Set(['ai_review', 'start'])
 
-type ReviewProgress = 'idle' | 'running' | 'failed'
+type ReviewProgress = {
+  status: 'idle' | 'running' | 'finished' | 'failed'
+  instance: ReviewActivityInstance | null
+}
 
-function readLatestInstance(payload: unknown): { status: string; currentStepId: string } | null {
+const IDLE_PROGRESS: ReviewProgress = { status: 'idle', instance: null }
+
+type LatestInstance = { id: string; status: string; currentStepId: string; startedAt: string | null }
+
+function readLatestInstance(payload: unknown): LatestInstance | null {
   if (!payload || typeof payload !== 'object') return null
   const data = (payload as { data?: unknown }).data
   const first = Array.isArray(data) ? data[0] : null
   if (!first || typeof first !== 'object') return null
   const record = first as Record<string, unknown>
   return {
+    id: typeof record.id === 'string' ? record.id : '',
     status: typeof record.status === 'string' ? record.status : '',
     currentStepId: typeof record.currentStepId === 'string' ? record.currentStepId : '',
+    startedAt: typeof record.startedAt === 'string' ? record.startedAt : null,
   }
 }
 
 function useReviewProgress(documentId: string | null, restartToken = 0): ReviewProgress {
-  const [progress, setProgress] = React.useState<ReviewProgress>('idle')
+  const [progress, setProgress] = React.useState<ReviewProgress>(IDLE_PROGRESS)
   const seenRunningRef = React.useRef(false)
   const reloadedRef = React.useRef(false)
   React.useEffect(() => {
@@ -149,29 +160,30 @@ function useReviewProgress(documentId: string | null, restartToken = 0): ReviewP
         const call = await apiCall<unknown>(path, { headers: { 'x-om-forbidden-redirect': '0' } })
         if (stopped) return
         const instance = call.ok ? readLatestInstance(call.result) : null
+        const activityInstance = instance ? { id: instance.id, startedAt: instance.startedAt } : null
         if (instance && ACTIVE_STATUSES.has(instance.status) && AGENT_STEPS.has(instance.currentStepId)) {
           seenRunningRef.current = true
-          setProgress('running')
+          setProgress({ status: 'running', instance: activityInstance })
           keepPolling = true
         } else if (instance && seenRunningRef.current && instance.currentStepId === 'manual_review') {
-          setProgress('failed')
+          setProgress({ status: 'failed', instance: activityInstance })
         } else if (instance && seenRunningRef.current) {
-          setProgress('idle')
+          setProgress({ status: 'finished', instance: activityInstance })
           if (!reloadedRef.current) {
             reloadedRef.current = true
-            window.location.reload()
+            timer = setTimeout(() => window.location.reload(), FINISHED_RELOAD_DELAY_MS)
           }
         } else {
-          setProgress('idle')
+          setProgress(IDLE_PROGRESS)
           keepPolling = !instance && call.ok && Date.now() - startedAt < PROGRESS_PENDING_MS
         }
       } catch {
-        if (!stopped) setProgress('idle')
+        if (!stopped) setProgress(IDLE_PROGRESS)
       }
       if (keepPolling && !stopped && Date.now() - startedAt < PROGRESS_MAX_MS) {
         timer = setTimeout(() => void poll(), PROGRESS_POLL_MS)
       } else if (keepPolling) {
-        setProgress('idle')
+        setProgress(IDLE_PROGRESS)
       }
     }
     void poll()
@@ -185,19 +197,17 @@ function useReviewProgress(documentId: string | null, restartToken = 0): ReviewP
 
 function ReviewProgressBar({ progress }: { progress: ReviewProgress }) {
   const t = useT()
+  const showActivity = (progress.status === 'running' || progress.status === 'finished') && progress.instance
   return (
     <div aria-live="polite" className="lg:col-span-2">
-      {progress === 'running' ? (
-        <div
-          className="flex items-center gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-sm text-status-info-text"
-          data-testid="legal-review-progress"
-        >
-          <Spinner size="sm" />
-          <Sparkles className="size-4" aria-hidden="true" />
-          <span>{t('legal_review.progress.running', 'Review agent is analysing the document…')}</span>
-        </div>
+      {showActivity && progress.instance ? (
+        <ReviewActivityPanel
+          instance={progress.instance}
+          phase={progress.status === 'finished' ? 'awaiting_clearance' : 'agent'}
+          finished={progress.status === 'finished'}
+        />
       ) : null}
-      {progress === 'failed' ? (
+      {progress.status === 'failed' ? (
         <p className="text-sm text-status-warning-text" data-testid="legal-review-progress-failed">
           {t('legal_review.progress.failed', 'Automatic review failed — manual review task created')}
         </p>
@@ -345,7 +355,7 @@ export default function LegalMatterHeaderWidget({
       data-testid="legal-review-matter-header"
     >
       <ReviewProgressBar progress={progress} />
-      {access.canManage && matter.stage === 'requested' && progress === 'idle' ? (
+      {access.canManage && matter.stage === 'requested' && progress.status === 'idle' ? (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/40 px-4 py-3 lg:col-span-2"
           data-testid="legal-review-run-bar"

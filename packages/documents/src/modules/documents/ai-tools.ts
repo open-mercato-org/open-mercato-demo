@@ -23,6 +23,7 @@ import {
 } from './lib/resourceLimits'
 import type { ReviewBlock } from './lib/reviewContent'
 import { reviewAssistantTools } from './lib/reviewAssistantTools'
+import { reviewPlaybookTools } from './lib/reviewPlaybookTools'
 import {
   loadDocumentWithTier,
   loadReviewBlocks,
@@ -218,6 +219,7 @@ export const aiTools: DocumentsAiToolDefinition[] = [
   getDocumentForReviewTool as DocumentsAiToolDefinition,
   getReviewPlaybookTool as DocumentsAiToolDefinition,
   ...reviewAssistantTools,
+  ...reviewPlaybookTools,
 ]
 
 export default aiTools
