@@ -1271,5 +1271,10 @@
   "warranty_claims.widgets.queue.error": "No se pudieron cargar los reclamos de garantía",
   "warranty_claims.widgets.queue.open": "Abiertos",
   "warranty_claims.widgets.queue.settings.help": "Muestra u oculta las filas por estado bajo los contadores principales.",
-  "warranty_claims.widgets.queue.settings.showStatusBreakdown": "Mostrar desglose por estado"
+  "warranty_claims.widgets.queue.settings.showStatusBreakdown": "Mostrar desglose por estado",
+  "warranty_claims.workflows.commands.claim.comment": "Comment on warranty claim",
+  "warranty_claims.workflows.commands.claim.createCreditMemo": "Create credit memo from warranty claim",
+  "warranty_claims.workflows.commands.claim.createReplacementOrder": "Create replacement order from warranty claim",
+  "warranty_claims.workflows.commands.claim.escalate": "Escalate warranty claim",
+  "warranty_claims.workflows.commands.claim.transition": "Transition warranty claim status"
 }

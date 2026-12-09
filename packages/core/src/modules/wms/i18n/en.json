@@ -1295,5 +1295,6 @@
   "wms.widgets.sales.stockContext.title": "WMS stock context",
   "wms.widgets.sales.stockContext.unassignSuccess": "Warehouse assignment cleared.",
   "wms.widgets.sales.stockContext.unassigned": "Not assigned",
-  "wms.widgets.sales.stockContext.warehousePlaceholder": "Select a warehouse"
+  "wms.widgets.sales.stockContext.warehousePlaceholder": "Select a warehouse",
+  "wms.workflows.commands.lots.update": "Update inventory lot"
 }

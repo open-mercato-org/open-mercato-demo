@@ -1295,5 +1295,6 @@
   "wms.widgets.sales.stockContext.title": "Kontekst zapasu WMS",
   "wms.widgets.sales.stockContext.unassignSuccess": "Przypisanie magazynu zostało usunięte.",
   "wms.widgets.sales.stockContext.unassigned": "Brak przypisania",
-  "wms.widgets.sales.stockContext.warehousePlaceholder": "Wybierz magazyn"
+  "wms.widgets.sales.stockContext.warehousePlaceholder": "Wybierz magazyn",
+  "wms.workflows.commands.lots.update": "Zaktualizuj partię magazynową"
 }

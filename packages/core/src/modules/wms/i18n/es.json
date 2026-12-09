@@ -1295,5 +1295,6 @@
   "wms.widgets.sales.stockContext.title": "Contexto de stock de WMS",
   "wms.widgets.sales.stockContext.unassignSuccess": "Asignación de almacén eliminada.",
   "wms.widgets.sales.stockContext.unassigned": "Sin asignar",
-  "wms.widgets.sales.stockContext.warehousePlaceholder": "Seleccionar almacén"
+  "wms.widgets.sales.stockContext.warehousePlaceholder": "Seleccionar almacén",
+  "wms.workflows.commands.lots.update": "Update inventory lot"
 }

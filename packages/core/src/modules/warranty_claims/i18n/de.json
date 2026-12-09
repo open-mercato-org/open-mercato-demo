@@ -1271,5 +1271,10 @@
   "warranty_claims.widgets.queue.error": "Warranty-Claims konnten nicht geladen werden",
   "warranty_claims.widgets.queue.open": "Offen",
   "warranty_claims.widgets.queue.settings.help": "Blendet die Statuszeilen unter den Kennzahlen ein oder aus.",
-  "warranty_claims.widgets.queue.settings.showStatusBreakdown": "Statusaufschlüsselung anzeigen"
+  "warranty_claims.widgets.queue.settings.showStatusBreakdown": "Statusaufschlüsselung anzeigen",
+  "warranty_claims.workflows.commands.claim.comment": "Comment on warranty claim",
+  "warranty_claims.workflows.commands.claim.createCreditMemo": "Create credit memo from warranty claim",
+  "warranty_claims.workflows.commands.claim.createReplacementOrder": "Create replacement order from warranty claim",
+  "warranty_claims.workflows.commands.claim.escalate": "Escalate warranty claim",
+  "warranty_claims.workflows.commands.claim.transition": "Transition warranty claim status"
 }

@@ -1295,5 +1295,6 @@
   "wms.widgets.sales.stockContext.title": "WMS 주식 상황",
   "wms.widgets.sales.stockContext.unassignSuccess": "창고 할당이 삭제되었습니다.",
   "wms.widgets.sales.stockContext.unassigned": "할당되지 않음",
-  "wms.widgets.sales.stockContext.warehousePlaceholder": "창고를 선택하세요"
+  "wms.widgets.sales.stockContext.warehousePlaceholder": "창고를 선택하세요",
+  "wms.workflows.commands.lots.update": "Update inventory lot"
 }

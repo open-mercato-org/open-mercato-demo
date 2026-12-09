@@ -1271,5 +1271,10 @@
   "warranty_claims.widgets.queue.error": "Nie udało się wczytać reklamacji gwarancyjnych",
   "warranty_claims.widgets.queue.open": "Otwarte",
   "warranty_claims.widgets.queue.settings.help": "Włącza lub wyłącza wiersze statusów pod głównymi licznikami.",
-  "warranty_claims.widgets.queue.settings.showStatusBreakdown": "Pokaż podział wg statusu"
+  "warranty_claims.widgets.queue.settings.showStatusBreakdown": "Pokaż podział wg statusu",
+  "warranty_claims.workflows.commands.claim.comment": "Dodaj komentarz do reklamacji",
+  "warranty_claims.workflows.commands.claim.createCreditMemo": "Utwórz notę kredytową z reklamacji",
+  "warranty_claims.workflows.commands.claim.createReplacementOrder": "Utwórz zamówienie zastępcze z reklamacji",
+  "warranty_claims.workflows.commands.claim.escalate": "Eskaluj reklamację",
+  "warranty_claims.workflows.commands.claim.transition": "Zmień status reklamacji"
 }

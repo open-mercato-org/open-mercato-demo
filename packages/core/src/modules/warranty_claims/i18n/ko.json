@@ -1271,5 +1271,10 @@
   "warranty_claims.widgets.queue.error": "보증 클레임을 불러오지 못했습니다",
   "warranty_claims.widgets.queue.open": "열기",
   "warranty_claims.widgets.queue.settings.help": "헤드라인 수치 아래에 표시되는 상태별 행을 켜거나 끕니다.",
-  "warranty_claims.widgets.queue.settings.showStatusBreakdown": "상태 분류 표시"
+  "warranty_claims.widgets.queue.settings.showStatusBreakdown": "상태 분류 표시",
+  "warranty_claims.workflows.commands.claim.comment": "Comment on warranty claim",
+  "warranty_claims.workflows.commands.claim.createCreditMemo": "Create credit memo from warranty claim",
+  "warranty_claims.workflows.commands.claim.createReplacementOrder": "Create replacement order from warranty claim",
+  "warranty_claims.workflows.commands.claim.escalate": "Escalate warranty claim",
+  "warranty_claims.workflows.commands.claim.transition": "Transition warranty claim status"
 }

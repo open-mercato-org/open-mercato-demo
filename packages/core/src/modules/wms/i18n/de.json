@@ -1295,5 +1295,6 @@
   "wms.widgets.sales.stockContext.title": "WMS-Bestandskontext",
   "wms.widgets.sales.stockContext.unassignSuccess": "Lagerzuweisung entfernt.",
   "wms.widgets.sales.stockContext.unassigned": "Nicht zugewiesen",
-  "wms.widgets.sales.stockContext.warehousePlaceholder": "Lager auswählen"
+  "wms.widgets.sales.stockContext.warehousePlaceholder": "Lager auswählen",
+  "wms.workflows.commands.lots.update": "Update inventory lot"
 }
