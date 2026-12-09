@@ -23,5 +23,9 @@
     "installationDate": "2026-12-04",
     "ambientTempC": 13,
     "outcome": "lot_cluster"
+  },
+  "translationPl": {
+    "subject": "Nowa reklamacja – piana PRO 65 kurczy się po utwardzeniu (partia L2611-0457)",
+    "body": "Dzień dobry,\n\nmamy nową reklamację dotyczącą piany PRO 65 z partii L2611-0457 (faktura FV/PT/2611/0207).\n\nAplikację wykonano 4 grudnia w Porto, przy około +13°C. Piana dobrze wyrosła, ale po utwardzeniu skurczyła się i opadła, zostawiając luzy przy ościeżnicy. Problem jest inny niż w poprzedniej reklamacji: tym razem temperatura mieściła się w zakresie podanym w karcie technicznej.\n\nDotyczy to 12 puszek (1 karton). Dziękujemy za analizę.\n\nZ wyrazami szacunku,\nRui Carvalho\nConstrumat Porto Lda"
   }
 }

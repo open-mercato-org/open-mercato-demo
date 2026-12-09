@@ -7,6 +7,12 @@ export const features = [
     dependsOn: ['selena_demo.view'],
   },
   {
+    id: 'selena_demo.claims.process',
+    title: 'Run the Selena claim-handling workflow steps (review, status change, customer reply)',
+    module: 'selena_demo',
+    dependsOn: ['selena_demo.view'],
+  },
+  {
     id: 'selena_demo.manage',
     title: 'Manage the Selena demo (seed, reset, settings)',
     module: 'selena_demo',

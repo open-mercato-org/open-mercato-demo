@@ -86,7 +86,19 @@ export const SELENA_DEMO_USERS: readonly SelenaDemoUserDefinition[] = [
 
 export const SELENA_REJECTION_REASON_APPLICATION_ERROR = 'application_error'
 
+export const SELENA_OWN_WORKFLOW_COMMANDS = [
+  { commandId: 'selena_demo.claim.start_review', labelKey: 'selena_demo.workflow.commands.startReview' },
+  { commandId: 'selena_demo.gate.prepare', labelKey: 'selena_demo.workflow.commands.gatePrepare' },
+  { commandId: 'selena_demo.gate.evaluate', labelKey: 'selena_demo.workflow.commands.gateEvaluate' },
+  { commandId: 'selena_demo.gate.record_block', labelKey: 'selena_demo.workflow.commands.gateRecordBlock' },
+  { commandId: 'selena_demo.claim.apply_disposition', labelKey: 'selena_demo.workflow.commands.applyDisposition' },
+  { commandId: 'selena_demo.customer_reply.record', labelKey: 'selena_demo.workflow.commands.recordReply' },
+] as const
+
+export const SELENA_OWN_WORKFLOW_COMMAND_FEATURES = ['selena_demo.claims.process'] as const
+
 export const SELENA_WORKFLOW_SAFE_COMMAND_IDS = [
+  ...SELENA_OWN_WORKFLOW_COMMANDS.map((command) => command.commandId),
   'warranty_claims.claim.transition',
   'warranty_claims.claim.comment',
   'warranty_claims.claim.escalate',
@@ -96,3 +108,27 @@ export const SELENA_WORKFLOW_SAFE_COMMAND_IDS = [
 ] as const
 
 export const SELENA_INTAKE_REF_PREFIX = 'selena-demo:'
+
+export const SELENA_CLAIM_WORKFLOW_ID_PREFIX = 'selena_demo_claim_handling'
+
+export function selenaClaimWorkflowId(orgKey: SelenaOrgKey): string {
+  return `${SELENA_CLAIM_WORKFLOW_ID_PREFIX}_${orgKey}`
+}
+
+export const SELENA_CLAIM_WORKFLOW_IDS: readonly string[] = SELENA_ORGS.map((org) => selenaClaimWorkflowId(org.key))
+
+export const SELENA_CLAIM_PROCESS_NAME = 'Selena claim handling'
+
+export const SELENA_CLAIM_WORKFLOW_GRANTED_FEATURES = [
+  'selena_demo.view',
+  'selena_demo.claims.process',
+  'warranty_claims.claim.view',
+  'warranty_claims.claim.manage',
+  'customers.companies.view',
+  'customers.people.view',
+  'catalog.products.view',
+  'sales.orders.view',
+  'wms.view',
+  'attachments.view',
+  'agent_orchestrator.agents.view',
+] as const

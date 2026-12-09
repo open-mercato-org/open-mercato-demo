@@ -81,6 +81,14 @@ describe('selena_demo inbox status', () => {
     expect(deriveInboxStatus('rejected', true)).toBe('closed')
     expect(deriveInboxStatus('resolved', false)).toBe('closed')
   })
+
+  it('derives inbox status from the claim handling process when it exists', () => {
+    expect(deriveInboxStatus('rejected', false, 'PAUSED')).toBe('in_progress')
+    expect(deriveInboxStatus('rejected', true, 'PAUSED')).toBe('waiting_for_me')
+    expect(deriveInboxStatus('rejected', false, 'COMPLETED')).toBe('closed')
+    expect(deriveInboxStatus('submitted', false, null)).toBe('in_progress')
+    expect(deriveInboxStatus('cancelled', false, 'RUNNING')).toBe('closed')
+  })
 })
 
 describe('selena_demo inbound email', () => {

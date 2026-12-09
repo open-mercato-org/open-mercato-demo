@@ -1,0 +1,137 @@
+import { z } from 'zod'
+import type { EntityManager } from '@mikro-orm/postgresql'
+import { defineAiTool } from '@open-mercato/ai-assistant/modules/ai_assistant/lib/ai-tool-definition'
+import type { AiToolDefinition, McpToolContext } from '@open-mercato/ai-assistant/modules/ai_assistant/lib/types'
+import {
+  findSelenaCustomer,
+  findSelenaInvoice,
+  getSelenaLot,
+  getSelenaProduct,
+  getSelenaWeather,
+  listSelenaClaimsForLot,
+  loadSelenaClaim,
+  SELENA_STATUS_MAPPING,
+  type SelenaDataScope,
+} from './lib/claimData'
+
+export const SELENA_TOOL_IDS = {
+  getClaim: 'selena_demo.get_claim',
+  findCustomer: 'selena_demo.find_customer',
+  findInvoice: 'selena_demo.find_invoice',
+  getProduct: 'selena_demo.get_product',
+  getLot: 'selena_demo.get_lot',
+  getWeather: 'selena_demo.get_weather',
+  listClaimsForLot: 'selena_demo.list_claims_for_lot',
+  listClaimStatuses: 'selena_demo.list_claim_statuses',
+} as const
+
+const TOOL_FEATURES = ['selena_demo.view']
+
+function requireScope(ctx: McpToolContext): SelenaDataScope {
+  if (!ctx.tenantId || !ctx.organizationId) throw new Error('[internal] Selena demo tools need a tenant and organization scope')
+  return { tenantId: ctx.tenantId, organizationId: ctx.organizationId }
+}
+
+function resolveEm(ctx: McpToolContext): EntityManager {
+  return ctx.container.resolve<EntityManager>('em').fork()
+}
+
+export const getClaimTool = defineAiTool({
+  name: SELENA_TOOL_IDS.getClaim,
+  description: 'Read a warranty claim: original e-mail text, sender, claimed lines (SKU, lot, quantity, credit amount) and attachments. Every fact comes with a source.',
+  inputSchema: z.object({ claimId: z.string().uuid().describe('Warranty claim id') }),
+  requiredFeatures: TOOL_FEATURES,
+  isMutation: false,
+  handler: async ({ claimId }, ctx) => loadSelenaClaim(resolveEm(ctx), requireScope(ctx), claimId),
+})
+
+export const findCustomerTool = defineAiTool({
+  name: SELENA_TOOL_IDS.findCustomer,
+  description: 'Find a distributor in the CRM by e-mail address (domain match), company name or customer id. Returns segment (standard/strategic), country, city and language.',
+  inputSchema: z.object({
+    email: z.string().max(320).nullable().optional().describe('Sender e-mail address'),
+    name: z.string().max(200).nullable().optional().describe('Company name'),
+    customerId: z.string().uuid().nullable().optional().describe('Customer id from the claim'),
+  }),
+  requiredFeatures: TOOL_FEATURES,
+  isMutation: false,
+  handler: async (input, ctx) => findSelenaCustomer(resolveEm(ctx), requireScope(ctx), input),
+})
+
+export const findInvoiceTool = defineAiTool({
+  name: SELENA_TOOL_IDS.findInvoice,
+  description: 'Find an invoice by number (optionally for a customer). Returns lines with SKU, quantity, unit price, lot number and the issue date. Source: Dynamics (stub).',
+  inputSchema: z.object({
+    number: z.string().min(1).max(80).describe('Invoice number, e.g. FV/PT/2611/0193'),
+    customerId: z.string().uuid().nullable().optional().describe('Customer id to cross-check'),
+  }),
+  requiredFeatures: TOOL_FEATURES,
+  isMutation: false,
+  handler: async ({ number, customerId }, ctx) => findSelenaInvoice(resolveEm(ctx), requireScope(ctx), number, customerId ?? null),
+})
+
+export const getProductTool = defineAiTool({
+  name: SELENA_TOOL_IDS.getProduct,
+  description: 'Read a product by SKU with its application temperature range and the full technical data sheet text (attachment). Source: Pimcore (stub).',
+  inputSchema: z.object({ sku: z.string().min(1).max(80).describe('Product SKU, e.g. FOAM-PRO65-S') }),
+  requiredFeatures: TOOL_FEATURES,
+  isMutation: false,
+  handler: async ({ sku }, ctx) => getSelenaProduct(resolveEm(ctx), requireScope(ctx), sku),
+})
+
+export const getLotTool = defineAiTool({
+  name: SELENA_TOOL_IDS.getLot,
+  description: 'Read a production lot: SKU, production and expiry date, status and stock per warehouse.',
+  inputSchema: z.object({ lotNumber: z.string().min(1).max(80).describe('Lot number, e.g. L2611-0312') }),
+  requiredFeatures: TOOL_FEATURES,
+  isMutation: false,
+  handler: async ({ lotNumber }, ctx) => getSelenaLot(resolveEm(ctx), requireScope(ctx).tenantId, lotNumber),
+})
+
+export const getWeatherTool = defineAiTool({
+  name: SELENA_TOOL_IDS.getWeather,
+  description: 'Ambient temperature on a given day in a city. Deterministic demo mock (source: weather (mock)), never a live service.',
+  inputSchema: z.object({
+    city: z.string().min(1).max(120).describe('City of the installation'),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Installation date, YYYY-MM-DD'),
+  }),
+  requiredFeatures: TOOL_FEATURES,
+  isMutation: false,
+  handler: async ({ city, date }) => getSelenaWeather(city, date),
+})
+
+export const listClaimsForLotTool = defineAiTool({
+  name: SELENA_TOOL_IDS.listClaimsForLot,
+  description: 'Other warranty claims on the same lot within the last N days (the current claim is excluded from the count).',
+  inputSchema: z.object({
+    lotNumber: z.string().min(1).max(80),
+    days: z.number().int().min(1).max(365).default(30),
+    claimId: z.string().uuid().nullable().optional().describe('Current claim id, excluded from the count'),
+  }),
+  requiredFeatures: TOOL_FEATURES,
+  isMutation: false,
+  handler: async ({ lotNumber, days, claimId }, ctx) =>
+    listSelenaClaimsForLot(resolveEm(ctx), requireScope(ctx).tenantId, lotNumber, days ?? 30, claimId ?? null),
+})
+
+export const listClaimStatusesTool = defineAiTool({
+  name: SELENA_TOOL_IDS.listClaimStatuses,
+  description: 'The only claim statuses a decision may propose, with how each maps onto the warranty claim lifecycle.',
+  inputSchema: z.object({}),
+  requiredFeatures: TOOL_FEATURES,
+  isMutation: false,
+  handler: async () => ({ statuses: SELENA_STATUS_MAPPING.map((entry) => ({ ...entry })) }),
+})
+
+export const aiTools: AiToolDefinition[] = [
+  getClaimTool,
+  findCustomerTool,
+  findInvoiceTool,
+  getProductTool,
+  getLotTool,
+  getWeatherTool,
+  listClaimsForLotTool,
+  listClaimStatusesTool,
+] as AiToolDefinition[]
+
+export default aiTools

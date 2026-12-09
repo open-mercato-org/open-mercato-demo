@@ -7,6 +7,7 @@ import { SELENA_DEMO_CURRENCY, SELENA_INTAKE_REF_PREFIX } from './constants'
 import { queryFirst, readStringColumn } from './db'
 import { runSelenaCommand, type SelenaScope } from './commandContext'
 import { getSelenaClaimFixture } from './fixtures'
+import { findSelenaCustomerScopeByEmail } from './claimData'
 import { findSelenaProduct } from '../seed/products'
 import { emitSelenaDemoEvent } from '../events'
 import type {
@@ -94,28 +95,6 @@ export async function findClaimByExternalRef(em: EntityManager, tenantId: string
   const claimId = readStringColumn(row, 'id')
   if (!claimId) return null
   return { claimId, claimNumber: readStringColumn(row, 'claim_number'), status: readStringColumn(row, 'status') }
-}
-
-async function findCustomerByEmailDomain(
-  em: EntityManager,
-  tenantId: string,
-  email: string,
-): Promise<{ customerId: string; organizationId: string } | null> {
-  const domain = email.split('@')[1]?.trim().toLowerCase()
-  if (!domain) return null
-  const row = await queryFirst(
-    em,
-    `select e.id, e.organization_id
-       from customer_entities e
-       join customer_companies c on c.entity_id = e.id and c.tenant_id = e.tenant_id
-      where e.tenant_id = ? and lower(c.domain) = ? and e.deleted_at is null
-      order by e.created_at asc
-      limit 1`,
-    [tenantId, domain],
-  )
-  const customerId = readStringColumn(row, 'id')
-  const organizationId = readStringColumn(row, 'organization_id')
-  return customerId && organizationId ? { customerId, organizationId } : null
 }
 
 async function findInvoiceContext(
@@ -212,7 +191,7 @@ export async function receiveSelenaInboundEmail(params: {
     return { claimId: existing.claimId, claimNumber: existing.claimNumber, created: false, processInstanceId: null }
   }
 
-  const customer = await findCustomerByEmailDomain(em, tenantId, message.fromEmail)
+  const customer = await findSelenaCustomerScopeByEmail(em, tenantId, message.fromEmail)
   const organizationId = customer?.organizationId ?? params.fallbackOrganizationId
   if (!organizationId) throw new Error('[internal] Selena inbound email needs an organization (customer not found and no organization selected)')
   const scope: SelenaScope = { tenantId, organizationId }

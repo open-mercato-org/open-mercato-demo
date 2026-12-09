@@ -2,15 +2,47 @@ import type { EntityManager } from '@mikro-orm/postgresql'
 import { queryRows } from './db'
 import { SELENA_CLAIM_FIXTURES, buildEmailPreview } from './fixtures'
 import { SELENA_CUSTOMERS } from '../seed/customers'
+import { SELENA_CLAIM_WORKFLOW_IDS } from './constants'
 import type { SelenaInboxItem, SelenaInboxStatus } from '../data/validators'
 
 const CLOSED_CLAIM_STATUSES = new Set(['approved', 'resolved', 'rejected', 'closed', 'cancelled'])
 
-export function deriveInboxStatus(claimStatus: string | null, waitingForMe: boolean): SelenaInboxStatus {
+const TERMINAL_CLAIM_STATUSES = new Set(['closed', 'cancelled'])
+
+const FINISHED_WORKFLOW_STATUSES = new Set(['COMPLETED', 'CANCELLED', 'FAILED'])
+
+export function deriveInboxStatus(
+  claimStatus: string | null,
+  waitingForMe: boolean,
+  workflowStatus?: string | null,
+): SelenaInboxStatus {
   if (!claimStatus) return 'not_sent'
-  if (CLOSED_CLAIM_STATUSES.has(claimStatus)) return 'closed'
+  if (workflowStatus === undefined) {
+    if (CLOSED_CLAIM_STATUSES.has(claimStatus)) return 'closed'
+  } else if (TERMINAL_CLAIM_STATUSES.has(claimStatus) || (workflowStatus !== null && FINISHED_WORKFLOW_STATUSES.has(workflowStatus))) {
+    return 'closed'
+  }
   if (waitingForMe) return 'waiting_for_me'
   return 'in_progress'
+}
+
+async function findClaimWorkflowStatuses(em: EntityManager, tenantId: string, claimIds: readonly string[]): Promise<Map<string, string>> {
+  const result = new Map<string, string>()
+  if (claimIds.length === 0) return result
+  const placeholders = claimIds.map(() => '?').join(', ')
+  const workflowPlaceholders = SELENA_CLAIM_WORKFLOW_IDS.map(() => '?').join(', ')
+  const rows = await queryRows<{ claim_id: string | null; status: string | null }>(
+    em,
+    `select distinct on (context ->> 'claimId') context ->> 'claimId' as claim_id, status
+       from workflow_instances
+      where tenant_id = ? and workflow_id in (${workflowPlaceholders}) and deleted_at is null and context ->> 'claimId' in (${placeholders})
+      order by context ->> 'claimId', created_at desc`,
+    [tenantId, ...SELENA_CLAIM_WORKFLOW_IDS, ...claimIds],
+  )
+  for (const row of rows) {
+    if (row.claim_id && row.status) result.set(row.claim_id, row.status)
+  }
+  return result
 }
 
 type ClaimRow = { id: string; claim_number: string | null; status: string | null; external_ref: string }
@@ -34,6 +66,7 @@ export async function listSelenaInbox(
   for (const row of rows) {
     if (!byRef.has(row.external_ref)) byRef.set(row.external_ref, row)
   }
+  const workflowStatuses = await findClaimWorkflowStatuses(em, tenantId, Array.from(byRef.values()).map((row) => String(row.id)))
   return SELENA_CLAIM_FIXTURES.map((fixture) => {
     const claim = byRef.get(fixture.id) ?? null
     const customer = SELENA_CUSTOMERS.find((entry) => entry.key === fixture.customerKey)
@@ -49,7 +82,11 @@ export async function listSelenaInbox(
       subject: fixture.subject,
       preview: buildEmailPreview(fixture.body),
       receivedAt: fixture.receivedAt,
-      status: deriveInboxStatus(claim?.status ?? null, claimId ? waitingClaimIds.has(claimId) : false),
+      status: deriveInboxStatus(
+        claim?.status ?? null,
+        claimId ? waitingClaimIds.has(claimId) : false,
+        claimId ? workflowStatuses.get(claimId) ?? null : null,
+      ),
       claimId,
       claimNumber: claim?.claim_number ?? null,
       claimStatus: claim?.status ?? null,

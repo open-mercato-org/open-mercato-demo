@@ -34,8 +34,21 @@ Spec: `.ai/specs/enterprise/2026-12-09-selena-claim-demo-agent-orchestrator.md`.
 - Attachment `content` (extracted text) is not populated for datasheets; agents must read the file or the product description.
 - `reset` removes attachment rows but leaves the stored files orphaned in storage.
 - `claim.create_credit_memo` / `claim.create_replacement_order` are registered as workflow-safe although they create records (the safe-command guidance prefers updates); registered as the spec requires.
-- "Waiting for me" in the inbox depends on the workflow instance context carrying `claimId` (step 6).
 - The module is monorepo-only and is intentionally not mirrored into the create-app template.
+
+## Phase 1 claim handling (steps 6–10)
+
+- **Workflow per organization.** `workflow_definitions` is unique on `(workflow_id, version, tenant_id)`, so the seed materializes `selena_demo_claim_handling_{pl,iberia,ro}` through `workflowDefinitionAuthoring.upsertOwnedDefinition` (execution principal with `SELENA_CLAIM_WORKFLOW_GRANTED_FEATURES`). Each org gets its own process definition with an event trigger on `warranty_claims.claim.submitted` (`contextMapping claimId ← claimId`). The process definition row is written directly (idempotent upsert by tenant/org/workflowId).
+- **Steps.** `intake` (start_review) → `analysis` (researcher, `evidence`) → `decide` (decider, `decision`; `gate.prepare` runs on the way in) → gate (`gate.evaluate`) → `advisor_review` / `qm_review` / `manual_review` USER_TASK → `apply` (status via `warranty_claims.claim.transition`) → `communicate` (communicator proposal, reviewed by `technical_advisor`) → `record_reply` → `closure`. Activities that run right after a completed review task or proposal execute as the person who completed it, so both demo roles hold `selena_demo.claims.process` (the feature the module's workflow-safe commands require); the workflow principal holds it too. The task form field is `approval` (a `decision` field would overwrite the decider output in context).
+- **Decider output.** The decider returns a research-kind result (`ClaimDispositionProposal` in `data`), not an AO proposal: the human decision is the USER_TASK, and the integrity rules need the structured output. R2/R3/R4 flag, R7 blocks; a block records the attempt, loops back to the decider once with `gateFeedback`, then goes to `manual_review`. R8 is evaluated only by `gate.evaluate` (no integrity rule), gated by the `autoExecute` setting.
+- **Proposal execution.** AO does not execute an approved proposal automatically inside a workflow, so `record_reply` (`selena_demo.customer_reply.record`) reads `context.proposalPayload` and writes the customer comment, the internal Polish translation comment and a `selena_demo.customer_reply.recorded` notification.
+- **Manual review** applies the chosen status and closes without a customer reply.
+- **Claim detail UI.** `warranty_claims` has no detail injection spot, so the claim-insight widget is injected into `backend:layout:top` and renders only on `/backend/warranty_claims/<id>`. Data comes from `GET /api/selena_demo/claims/<id>/insight`. Polish translations of the inbound e-mails are static fixture text.
+- **Platform fix.** `agent_orchestrator/subscribers/process-event-trigger.ts` passed a stub container without `hasRegistration` to `processes.startExecution`, so no event trigger could start a process ("container.hasRegistration is not a function"). It now uses the event-bus container (stub kept as fallback, with `hasRegistration`); regression test added. Requires `packages/enterprise` rebuild for workers.
+- `seed`/`reset` invalidate the tenant RBAC cache at the end; the cache is shared (SQLite, 5 min TTL) and would otherwise keep serving the old principal grants to workers.
+- AI tools run from `.mercato/generated/ai-tools.generated.bundled.mjs`, recompiled only when the registry file changes. After editing tool code, delete the `*.bundled.mjs` files (or touch the registry) before restarting workers.
+- Agent output schemas must list every property as required (OpenAI strict structured output); optional values are `nullable`. A test enforces this.
+- The inbound endpoint still returns `processInstanceId: null` (the process starts asynchronously in the worker).
 
 ## Commands
 
@@ -44,5 +57,6 @@ Spec: `.ai/specs/enterprise/2026-12-09-selena-claim-demo-agent-orchestrator.md`.
 yarn mercato selena_demo seed      # idempotent
 yarn mercato selena_demo status    # counts, workflow command enablement, AI provider
 yarn mercato selena_demo inject PT-1
+yarn mercato selena_demo approve PT-1   # completes the pending review task / communicator proposal (--reject to reject)
 yarn mercato selena_demo reset     # delete demo-tenant business data, then seed
 ```

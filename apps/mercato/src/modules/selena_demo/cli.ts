@@ -2,12 +2,15 @@ import type { EntityManager } from '@mikro-orm/postgresql'
 import type { ModuleCli } from '@open-mercato/shared/modules/registry'
 import { getCliModules } from '@open-mercato/shared/modules/registry'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
+import type { RbacService } from '@open-mercato/core/modules/auth/services/rbacService'
 import { resolveSelenaDemoPasswords, SelenaDemoPasswordsMissingError } from './lib/env'
 import { ensureSelenaTenant, findSelenaOrgIds, findSelenaTenantId } from './lib/seedTenant'
 import { seedSelenaData } from './lib/seedData'
+import { seedSelenaClaimProcess } from './lib/seedProcess'
 import { resetSelenaTenantData } from './lib/reset'
 import { collectSelenaStatus } from './lib/status'
 import { receiveSelenaInboundEmail } from './lib/inbound'
+import { approveSelenaClaimStep } from './lib/approve'
 import { selenaFixtureIdSchema, SELENA_FIXTURE_IDS } from './data/validators'
 import { SELENA_PRIMARY_ORG_KEY, SELENA_TENANT_NAME } from './lib/constants'
 
@@ -21,6 +24,8 @@ async function runSeed(): Promise<void> {
   const em = container.resolve<EntityManager>('em')
   const tenant = await ensureSelenaTenant({ em, container, modules: getCliModules(), passwords, log })
   await seedSelenaData({ em, container, tenant, log })
+  await seedSelenaClaimProcess({ em, container, tenant, log })
+  await container.resolve<RbacService>('rbacService').invalidateTenantCache(tenant.tenantId)
   log(`Seed complete for tenant ${tenant.tenantId}`)
 }
 
@@ -121,4 +126,34 @@ const inject: ModuleCli = {
   },
 }
 
-export default [seed, reset, status, inject]
+const approve: ModuleCli = {
+  command: 'approve',
+  help: `Complete the pending review task or communicator proposal of a fixture claim as the demo role user: yarn mercato selena_demo approve <${SELENA_FIXTURE_IDS.join('|')}> [--reject]`,
+  async run(argv) {
+    const parsed = selenaFixtureIdSchema.safeParse(argv[0])
+    if (!parsed.success) {
+      console.error(`[selena_demo] Usage: yarn mercato selena_demo approve <${SELENA_FIXTURE_IDS.join('|')}> [--reject]`)
+      process.exitCode = 2
+      return
+    }
+    const container = await createRequestContainer()
+    const em = container.resolve<EntityManager>('em')
+    const tenantId = await requireTenantId(em)
+    if (!tenantId) return
+    const result = await approveSelenaClaimStep({
+      em,
+      container,
+      tenantId,
+      fixtureId: parsed.data,
+      verdict: argv.includes('--reject') ? 'reject' : 'approve',
+    })
+    if (result.kind === 'task') log(`${parsed.data}: task ${result.stepId} completed (${result.verdict})`)
+    else if (result.kind === 'proposal') log(`${parsed.data}: communicator proposal ${result.proposalId} ${result.verdict === 'approve' ? 'approved' : 'rejected'}`)
+    else {
+      log(`${parsed.data}: nothing to approve (${result.reason})`)
+      process.exitCode = 1
+    }
+  },
+}
+
+export default [seed, reset, status, inject, approve]

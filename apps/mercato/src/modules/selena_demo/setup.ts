@@ -3,6 +3,7 @@ import type { ModuleSetupConfig } from '@open-mercato/shared/modules/setup'
 const DESK_FEATURES = [
   'selena_demo.view',
   'selena_demo.inbox.send',
+  'selena_demo.claims.process',
   'warranty_claims.claim.view',
   'warranty_claims.claim.create',
   'warranty_claims.claim.manage',
