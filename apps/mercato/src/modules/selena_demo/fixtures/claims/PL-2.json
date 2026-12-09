@@ -1,0 +1,27 @@
+{
+  "id": "PL-2",
+  "act": 3,
+  "country": "PL",
+  "language": "pl",
+  "customerKey": "budmax-hurt",
+  "from": {
+    "name": "Tomasz Wiśniewski",
+    "email": "tomasz.wisniewski@budmax-hurt.test"
+  },
+  "receivedAt": "2026-12-05T11:20:00Z",
+  "subject": "Reklamacja – piana PRO 65 zapada się po utwardzeniu, partia L2611-0457",
+  "body": "Dzień dobry,\n\nkolejne zgłoszenie od naszych klientów: piana montażowa PRO 65 z partii L2611-0457 (faktura FV/PL/2611/0455) po utwardzeniu kurczy się i zapada, przy ościeżnicy powstają szczeliny.\n\nMontaż wykonano 3 grudnia w Poznaniu przy temperaturze ok. +12°C, podłoże było zwilżone, puszki przechowywane w ogrzewanym magazynie.\n\nReklamujemy 2 kartony (24 puszki). Prosimy o informację, czy problem dotyczy całej partii.\n\nZ poważaniem,\nTomasz Wiśniewski\nKierownik działu reklamacji\nBudMax Hurt Sp. z o.o.",
+  "attachments": [],
+  "product": {
+    "sku": "FOAM-PRO65-S",
+    "lotNumber": "L2611-0457",
+    "invoiceNumber": "FV/PL/2611/0455",
+    "quantity": 24
+  },
+  "expected": {
+    "installationCity": "Poznań",
+    "installationDate": "2026-12-03",
+    "ambientTempC": 12,
+    "outcome": "lot_cluster"
+  }
+}

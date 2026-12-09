@@ -1,0 +1,46 @@
+import type { ModuleSetupConfig } from '@open-mercato/shared/modules/setup'
+
+const DESK_FEATURES = [
+  'selena_demo.view',
+  'selena_demo.inbox.send',
+  'warranty_claims.claim.view',
+  'warranty_claims.claim.create',
+  'warranty_claims.claim.manage',
+  'customers.companies.view',
+  'customers.people.view',
+  'catalog.products.view',
+  'sales.orders.view',
+  'sales.invoices.manage',
+  'wms.view',
+  'attachments.view',
+  'dashboards.view',
+  'notifications.view',
+  'workflows.view',
+  'workflows.view_tasks',
+  'workflows.tasks.view',
+  'workflows.tasks.claim',
+  'workflows.tasks.complete',
+  'workflows.instances.view',
+  'agent_orchestrator.agents.view',
+  'agent_orchestrator.proposals.view',
+  'agent_orchestrator.proposals.dispose',
+  'agent_orchestrator.trace.view',
+  'agent_orchestrator.processes.view',
+  'audit_logs.view_tenant',
+]
+
+export const setup: ModuleSetupConfig = {
+  defaultRoleFeatures: {
+    superadmin: ['selena_demo.*'],
+    admin: ['selena_demo.*'],
+    technical_advisor: DESK_FEATURES,
+    quality_manager: [
+      ...DESK_FEATURES,
+      'sales.credit_memos.manage',
+      'sales.orders.manage',
+      'wms.manage_inventory',
+    ],
+  },
+}
+
+export default setup

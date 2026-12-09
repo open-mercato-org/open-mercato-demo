@@ -1,0 +1,27 @@
+{
+  "id": "PT-2",
+  "act": 3,
+  "country": "PT",
+  "language": "pt",
+  "customerKey": "construmat-porto",
+  "from": {
+    "name": "Rui Carvalho",
+    "email": "rui.carvalho@construmat-porto.test"
+  },
+  "receivedAt": "2026-12-06T09:45:00Z",
+  "subject": "Nova reclamação – espuma PRO 65 retrai após a cura (lote L2611-0457)",
+  "body": "Bom dia,\n\nTemos uma nova reclamação relativa à espuma PRO 65 do lote L2611-0457 (fatura FV/PT/2611/0207).\n\nA aplicação foi feita a 4 de dezembro no Porto, com cerca de +13°C. A espuma expandiu bem, mas depois da cura retraiu e abateu, deixando folgas junto ao aro. O problema é diferente do da reclamação anterior: desta vez a temperatura estava dentro do intervalo indicado na ficha técnica.\n\nForam afetadas 12 latas (1 caixa). Agradecemos a vossa análise.\n\nCom os melhores cumprimentos,\nRui Carvalho\nConstrumat Porto Lda",
+  "attachments": [],
+  "product": {
+    "sku": "FOAM-PRO65-S",
+    "lotNumber": "L2611-0457",
+    "invoiceNumber": "FV/PT/2611/0207",
+    "quantity": 12
+  },
+  "expected": {
+    "installationCity": "Porto",
+    "installationDate": "2026-12-04",
+    "ambientTempC": 13,
+    "outcome": "lot_cluster"
+  }
+}

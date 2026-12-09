@@ -1,0 +1,33 @@
+{
+  "id": "PT-1",
+  "act": 1,
+  "country": "PT",
+  "language": "pt",
+  "customerKey": "construmat-porto",
+  "from": {
+    "name": "Rui Carvalho",
+    "email": "rui.carvalho@construmat-porto.test"
+  },
+  "receivedAt": "2026-12-04T09:12:00Z",
+  "subject": "Reclamação – espuma PRO 65 não expandiu (fatura FV/PT/2611/0193)",
+  "body": "Bom dia,\n\nEscrevo em nome da Construmat Porto. No dia 2 de dezembro um cliente nosso instalou caixilharia numa obra em Bragança com a espuma de montagem PRO 65 (lote L2611-0312, fatura FV/PT/2611/0193).\n\nA espuma não expandiu como habitualmente, ficou compacta e está a descolar-se do aro da janela em vários pontos. O instalador teve de remover tudo e repetir o trabalho no dia seguinte.\n\nForam utilizadas 2 caixas (24 latas). Pedimos a análise da reclamação e a substituição do produto ou uma nota de crédito.\n\nJunto envio uma fotografia da aplicação.\n\nCom os melhores cumprimentos,\nRui Carvalho\nResponsável de compras\nConstrumat Porto Lda",
+  "attachments": [
+    {
+      "fileName": "aplicacao-braganca.jpg",
+      "mimeType": "image/jpeg",
+      "description": "Foam detached from the window frame (placeholder photo)"
+    }
+  ],
+  "product": {
+    "sku": "FOAM-PRO65-S",
+    "lotNumber": "L2611-0312",
+    "invoiceNumber": "FV/PT/2611/0193",
+    "quantity": 24
+  },
+  "expected": {
+    "installationCity": "Bragança",
+    "installationDate": "2026-12-02",
+    "ambientTempC": -6,
+    "outcome": "rejected_application_error"
+  }
+}

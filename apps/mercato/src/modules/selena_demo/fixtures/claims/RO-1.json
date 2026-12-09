@@ -1,0 +1,33 @@
+{
+  "id": "RO-1",
+  "act": 3,
+  "country": "RO",
+  "language": "ro",
+  "customerKey": "materiale-cluj",
+  "from": {
+    "name": "Andrei Popescu",
+    "email": "andrei.popescu@materiale-cluj.test"
+  },
+  "receivedAt": "2026-12-05T08:05:00Z",
+  "subject": "Reclamație spumă PRO 65 – lot L2611-0457 (factura FV/RO/2611/0088)",
+  "body": "Bună ziua,\n\nVă scriem în legătură cu spuma poliuretanică PRO 65 din lotul L2611-0457, livrată cu factura FV/RO/2611/0088.\n\nPe 1 decembrie, la montajul ferestrelor într-un bloc din Cluj-Napoca, spuma s-a expandat normal, dar după întărire s-a contractat și s-a lăsat, rămânând goluri între toc și perete. Temperatura la montaj a fost de aproximativ +14°C, iar suprafețele au fost umezite conform fișei tehnice.\n\nAu fost afectate 3 baxuri (36 de tuburi). Vă rugăm să analizați reclamația și să ne comunicați soluția.\n\nCu stimă,\nAndrei Popescu\nManager achiziții\nMateriale Constructii Cluj SRL",
+  "attachments": [
+    {
+      "fileName": "montaj-cluj.jpg",
+      "mimeType": "image/jpeg",
+      "description": "Shrunk foam after curing (placeholder photo)"
+    }
+  ],
+  "product": {
+    "sku": "FOAM-PRO65-S",
+    "lotNumber": "L2611-0457",
+    "invoiceNumber": "FV/RO/2611/0088",
+    "quantity": 36
+  },
+  "expected": {
+    "installationCity": "Cluj-Napoca",
+    "installationDate": "2026-12-01",
+    "ambientTempC": 14,
+    "outcome": "lot_cluster"
+  }
+}

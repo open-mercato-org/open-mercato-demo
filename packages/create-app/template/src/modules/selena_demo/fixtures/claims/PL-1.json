@@ -1,0 +1,33 @@
+{
+  "id": "PL-1",
+  "act": 2,
+  "country": "PL",
+  "language": "pl",
+  "customerKey": "budmax-hurt",
+  "from": {
+    "name": "Tomasz Wiśniewski",
+    "email": "tomasz.wisniewski@budmax-hurt.test"
+  },
+  "receivedAt": "2026-12-04T10:40:00Z",
+  "subject": "Reklamacja 40 kartonów piany Standard – partia L2610-0733 (FV/PL/2611/0412)",
+  "body": "Dzień dobry,\n\nzgłaszamy reklamację 40 kartonów piany montażowej Standard (FOAM-STD-S), partia L2610-0733, dostarczonej na fakturze FV/PL/2611/0412.\n\nEkipy montażowe naszych klientów zgłaszają, że piana ma nierówną, gruboziarnistą strukturę, po związaniu częściowo się zapada i słabo trzyma się ościeżnicy. Montaże były wykonywane 30 listopada we Wrocławiu, w temperaturze ok. +8°C, zgodnie z instrukcją na opakowaniu.\n\nTowar z tej dostawy wstrzymaliśmy w naszych oddziałach. Prosimy o odbiór 40 kartonów (480 puszek) i wystawienie noty kredytowej na pełną wartość.\n\nZe względu na skalę współpracy prosimy o pilne rozpatrzenie sprawy.\n\nZ poważaniem,\nTomasz Wiśniewski\nKierownik działu reklamacji\nBudMax Hurt Sp. z o.o.",
+  "attachments": [
+    {
+      "fileName": "protokol-reklamacyjny-budmax.pdf",
+      "mimeType": "application/pdf",
+      "description": "Complaint protocol (placeholder)"
+    }
+  ],
+  "product": {
+    "sku": "FOAM-STD-S",
+    "lotNumber": "L2610-0733",
+    "invoiceNumber": "FV/PL/2611/0412",
+    "quantity": 480
+  },
+  "expected": {
+    "installationCity": "Wrocław",
+    "installationDate": "2026-11-30",
+    "ambientTempC": 8,
+    "outcome": "quality_manager_approval"
+  }
+}

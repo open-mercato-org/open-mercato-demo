@@ -1,0 +1,95 @@
+{
+  "source": "weather (mock)",
+  "entries": [
+    {
+      "city": "Bragança",
+      "country": "PT",
+      "date": "2026-12-01",
+      "tempC": -4,
+      "minC": -7,
+      "maxC": 3,
+      "conditions": "clear, frost"
+    },
+    {
+      "city": "Bragança",
+      "country": "PT",
+      "date": "2026-12-02",
+      "tempC": -6,
+      "minC": -9,
+      "maxC": 1,
+      "conditions": "clear, hard frost"
+    },
+    {
+      "city": "Bragança",
+      "country": "PT",
+      "date": "2026-12-03",
+      "tempC": -3,
+      "minC": -6,
+      "maxC": 4,
+      "conditions": "fog"
+    },
+    {
+      "city": "Porto",
+      "country": "PT",
+      "date": "2026-12-02",
+      "tempC": 7,
+      "minC": 4,
+      "maxC": 12,
+      "conditions": "cloudy"
+    },
+    {
+      "city": "Porto",
+      "country": "PT",
+      "date": "2026-12-04",
+      "tempC": 13,
+      "minC": 10,
+      "maxC": 16,
+      "conditions": "light rain"
+    },
+    {
+      "city": "Cluj-Napoca",
+      "country": "RO",
+      "date": "2026-12-01",
+      "tempC": 14,
+      "minC": 8,
+      "maxC": 16,
+      "conditions": "sunny, unseasonably warm"
+    },
+    {
+      "city": "Poznań",
+      "country": "PL",
+      "date": "2026-12-03",
+      "tempC": 12,
+      "minC": 7,
+      "maxC": 13,
+      "conditions": "overcast, mild"
+    },
+    {
+      "city": "Wrocław",
+      "country": "PL",
+      "date": "2026-11-30",
+      "tempC": 8,
+      "minC": 5,
+      "maxC": 10,
+      "conditions": "overcast"
+    },
+    {
+      "city": "Kraków",
+      "country": "PL",
+      "date": "2026-12-02",
+      "tempC": 2,
+      "minC": -1,
+      "maxC": 4,
+      "conditions": "light snow"
+    },
+    {
+      "city": "Valencia",
+      "country": "ES",
+      "date": "2026-12-02",
+      "tempC": 15,
+      "minC": 10,
+      "maxC": 18,
+      "conditions": "sunny"
+    }
+  ]
+}
