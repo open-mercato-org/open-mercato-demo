@@ -1,13 +1,16 @@
 "use client"
 
 import * as React from 'react'
-import { CrudForm, type CrudField, type CrudFormGroup } from '@open-mercato/ui/backend/CrudForm'
+import { CrudForm, type CrudCustomFieldRenderProps, type CrudField, type CrudFormGroup } from '@open-mercato/ui/backend/CrudForm'
 import { updateCrud } from '@open-mercato/ui/backend/utils/crud'
 import { createCrudFormError } from '@open-mercato/ui/backend/utils/serverErrors'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
-import { useT } from '@open-mercato/shared/lib/i18n/context'
+import { useLocale, useT } from '@open-mercato/shared/lib/i18n/context'
 import type { StrategyVersionListItem } from '../api/strategy-versions/route'
 import { LIMITS } from '../data/validators'
+import { COUNTRY_CODES, INDUSTRY_SUGGESTIONS } from '../lib/vocabulary'
+import { asStringList } from '../lib/ruleTree'
+import { SuggestedTagsInput, useCountryOptions } from './SuggestedTags'
 import {
   ThresholdsEditor,
   TargetSeatsEditor,
@@ -91,8 +94,8 @@ export function buildVersionPayload(values: Partial<VersionFormValues>, t: Trans
   return {
     id: values.id,
     segment: (values.segment ?? '').trim(),
-    industries: Array.isArray(values.industries) ? values.industries : [],
-    geographies: Array.isArray(values.geographies) ? values.geographies : [],
+    industries: asStringList(values.industries),
+    geographies: asStringList(values.geographies),
     sizeMin,
     sizeMax,
     targetSeats: seats.map((seat) => ({
@@ -110,6 +113,8 @@ export function buildVersionPayload(values: Partial<VersionFormValues>, t: Trans
 }
 
 function useVersionFields(t: Translate): CrudField[] {
+  const locale = useLocale()
+  const countryOptions = useCountryOptions(locale, COUNTRY_CODES)
   return React.useMemo<CrudField[]>(() => [
     {
       id: 'segment',
@@ -122,14 +127,32 @@ function useVersionFields(t: Translate): CrudField[] {
     {
       id: 'industries',
       label: t('bizdev_playbooks.version.fields.industries', 'Industries'),
-      type: 'tags',
+      type: 'custom',
+      component: (props: CrudCustomFieldRenderProps) => (
+        <SuggestedTagsInput
+          value={asStringList(props.value)}
+          onChange={(next) => props.setValue(next)}
+          disabled={props.disabled}
+          suggestions={INDUSTRY_SUGGESTIONS.map((industry) => ({ value: industry, label: industry }))}
+          placeholder={t('bizdev_playbooks.version.placeholder.industries', 'Pick a suggestion or type your own and press Enter')}
+        />
+      ),
       description: t('bizdev_playbooks.version.help.industries', 'Stored in lower case, e.g. logistics, 3pl.'),
     },
     {
       id: 'geographies',
       label: t('bizdev_playbooks.version.fields.geographies', 'Geographies'),
-      type: 'tags',
-      description: t('bizdev_playbooks.version.help.geographies', 'ISO 3166 alpha-2 codes, e.g. DE, PL.'),
+      type: 'custom',
+      component: (props: CrudCustomFieldRenderProps) => (
+        <SuggestedTagsInput
+          value={asStringList(props.value)}
+          onChange={(next) => props.setValue(next)}
+          disabled={props.disabled}
+          suggestions={countryOptions}
+          placeholder={t('bizdev_playbooks.version.placeholder.geographies', 'Type a country name or code, e.g. Germany or DE')}
+        />
+      ),
+      description: t('bizdev_playbooks.version.help.geographies', 'Pick countries from the list; they are stored as ISO codes (DE, PL).'),
     },
     { id: 'sizeMin', label: t('bizdev_playbooks.version.fields.sizeMin', 'Minimum employees'), type: 'number' },
     { id: 'sizeMax', label: t('bizdev_playbooks.version.fields.sizeMax', 'Maximum employees'), type: 'number' },
@@ -176,7 +199,7 @@ function useVersionFields(t: Translate): CrudField[] {
       maxLength: LIMITS.changelog,
       showCount: true,
     },
-  ], [t])
+  ], [t, countryOptions])
 }
 
 export function VersionDraftForm({
@@ -197,7 +220,21 @@ export function VersionDraftForm({
       id: 'targeting',
       title: t('bizdev_playbooks.version.groups.targeting', 'Targeting'),
       column: 1,
-      fields: ['segment', 'industries', 'geographies', 'sizeMin', 'sizeMax', 'targetSeats', 'triggers'],
+      fields: ['segment', 'industries', 'geographies', 'sizeMin', 'sizeMax'],
+    },
+    {
+      id: 'seats',
+      title: t('bizdev_playbooks.version.groups.seats', 'Buying committee'),
+      description: t('bizdev_playbooks.version.groups.seatsDescription', 'Roles to reach at each target company, in the order you want to approach them.'),
+      column: 1,
+      fields: ['targetSeats'],
+    },
+    {
+      id: 'timing',
+      title: t('bizdev_playbooks.version.groups.timing', 'Timing'),
+      description: t('bizdev_playbooks.version.groups.timingDescription', 'Recent events that make a company worth contacting now.'),
+      column: 1,
+      fields: ['triggers'],
     },
     {
       id: 'scoring',

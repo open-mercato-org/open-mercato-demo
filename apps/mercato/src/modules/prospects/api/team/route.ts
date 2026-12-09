@@ -14,12 +14,37 @@ export const metadata = {
 }
 
 const TEAM_LIMIT = 200
+const IDS_LIMIT = 100
+
+const idsQuerySchema = z.array(z.string().uuid()).max(IDS_LIMIT)
+
+function parseIdsParam(req: Request): string[] | null {
+  const raw = new URL(req.url).searchParams.get('ids')
+  if (raw === null) return null
+  const ids = Array.from(new Set(raw.split(',').map((value) => value.trim()).filter((value) => value.length > 0)))
+  const parsed = idsQuerySchema.safeParse(ids)
+  return parsed.success ? parsed.data : []
+}
 
 export async function GET(req: Request) {
   try {
     const context = await resolveProspectsRouteContext(req)
     const scope = { tenantId: context.tenantId, organizationId: context.organizationId }
     const em = (context.ctx.container.resolve('em') as EntityManager).fork()
+    const ids = parseIdsParam(req)
+    if (ids !== null) {
+      if (ids.length === 0) return NextResponse.json({ items: [] })
+      const matched = await findWithDecryption(
+        em,
+        User,
+        { id: { $in: ids }, tenantId: scope.tenantId, deletedAt: null } as FilterQuery<User>,
+        { limit: IDS_LIMIT },
+        scope,
+      )
+      return NextResponse.json({
+        items: matched.map((user) => ({ id: user.id, name: user.name ?? null, email: user.email ?? null, isOperator: false })),
+      })
+    }
     const users = await findWithDecryption(
       em,
       User,
@@ -46,7 +71,9 @@ export const openApi: OpenApiRouteDoc = {
   methods: {
     GET: {
       summary: 'List team members who can work prospects',
-      description: 'Human users of the tenant holding `prospects.view` in the current organization, with a flag for operator eligibility.',
+      description:
+        'Human users of the tenant holding `prospects.view` in the current organization, with a flag for operator eligibility. Pass `ids` (comma-separated user ids, max 100) to resolve display labels for specific tenant users instead; `isOperator` is always false in that mode.',
+      query: z.object({ ids: z.string().optional() }),
       responses: [
         {
           status: 200,

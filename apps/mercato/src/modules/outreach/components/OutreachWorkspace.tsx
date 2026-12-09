@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from 'react'
-import { MessageSquarePlus, Play } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronUp, History, MessageSquarePlus, MessagesSquare, PenLine, Play } from 'lucide-react'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
+import { Avatar } from '@open-mercato/ui/primitives/avatar'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { Label } from '@open-mercato/ui/primitives/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@open-mercato/ui/primitives/select'
@@ -10,9 +11,12 @@ import { ErrorMessage, LoadingMessage } from '@open-mercato/ui/backend/detail'
 import { apiCall, apiCallOrThrow, withScopedApiRequestHeaders } from '@open-mercato/ui/backend/utils/apiCall'
 import { buildOptimisticLockHeader, extractOptimisticLockConflict } from '@open-mercato/ui/backend/utils/optimisticLock'
 import { useGuardedMutation } from '@open-mercato/ui/backend/injection/useGuardedMutation'
+import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
+import type { AppEventPayload } from '@open-mercato/shared/modules/widgets/injection'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { DRAFT_CHANNELS, DRAFT_RESOURCE_KIND, TOUCH_OUTCOMES, type TouchAction, type TouchOutcome } from '../data/constants'
 import { touchDefaultsForDraft } from '../lib/channels'
+import { visibleTimeline } from '../lib/workspaceView'
 import { canTransitionOutcome } from '../lib/guards'
 import { OutreachStateBadge, TouchOutcomeBadge } from './badges'
 import { DraftPanel, type MutationOutcome, type MutationRunner } from './DraftPanel'
@@ -21,6 +25,16 @@ import type { DraftDto, OutreachOverview, TouchDto } from './types'
 import { useUserLabels } from './userLabels'
 
 const CONTEXT_ID = 'outreach:workspace'
+const LIVE_RELOAD_DEBOUNCE_MS = 400
+const EMBEDDED_TIMELINE_LIMIT = 3
+
+export type OutreachWorkspaceVariant = 'full' | 'embedded'
+
+type OutreachWorkspaceProps = {
+  prospectId: string
+  variant?: OutreachWorkspaceVariant
+  onChanged?: () => void
+}
 
 type GuardContext = {
   formId: string
@@ -53,6 +67,7 @@ function TouchTimeline({
   pendingConnectionTouchId,
   pendingKey,
   onOutcome,
+  limit,
 }: {
   touches: TouchDto[]
   userLabel: (id: string | null) => string
@@ -60,83 +75,109 @@ function TouchTimeline({
   pendingConnectionTouchId: string | null
   pendingKey: string | null
   onOutcome: (touch: TouchDto, outcome: TouchOutcome) => Promise<void>
+  limit?: number
 }) {
   const t = useT()
   const [selected, setSelected] = React.useState<Record<string, string>>({})
+  const [showAll, setShowAll] = React.useState(false)
   if (touches.length === 0) {
     return <p className="text-sm text-muted-foreground">{t('outreach.timeline.empty', 'No touches logged yet.')}</p>
   }
+  const view = visibleTimeline(touches, showAll ? undefined : limit)
   return (
-    <ol className="space-y-3" data-testid="outreach-timeline">
-      {touches.map((touch) => {
-        const options = TOUCH_OUTCOMES.filter((outcome) => canTransitionOutcome(touch.action as TouchAction, touch.outcome as TouchOutcome, outcome))
-        const blockedByPending = pendingConnectionTouchId !== null && pendingConnectionTouchId !== touch.id
-        const choice = selected[touch.id] ?? options[0] ?? ''
-        return (
-          <li key={touch.id} className="rounded-md border border-border px-3 py-2" data-testid="outreach-touch-row" data-touch-id={touch.id}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-medium">{t(`outreach.touch.action.${touch.action}`, touch.action)}</span>
-                <span className="text-muted-foreground">{t(`outreach.touch.channel.${touch.channel}`, touch.channel)}</span>
-                <TouchOutcomeBadge outcome={touch.outcome} />
+    <div className="space-y-2">
+      <ol data-testid="outreach-timeline">
+        {view.visible.map((touch, index) => {
+          const options = TOUCH_OUTCOMES.filter((outcome) => canTransitionOutcome(touch.action as TouchAction, touch.outcome as TouchOutcome, outcome))
+          const blockedByPending = pendingConnectionTouchId !== null && pendingConnectionTouchId !== touch.id
+          const choice = selected[touch.id] ?? options[0] ?? ''
+          return (
+            <li key={touch.id} className="relative flex gap-3" data-testid="outreach-touch-row" data-touch-id={touch.id}>
+              <div className="flex flex-col items-center" aria-hidden>
+                <span className={touch.outcome === 'pending' ? 'mt-1.5 size-2.5 shrink-0 rounded-full bg-status-warning-icon ring-4 ring-status-warning-bg' : 'mt-1.5 size-2.5 shrink-0 rounded-full bg-muted-foreground/40 ring-4 ring-muted'} />
+                {index === view.visible.length - 1 ? null : <span className="mt-1.5 w-px flex-1 bg-border" />}
               </div>
-              <span className="text-xs text-muted-foreground">{formatDate(touch.occurredAt)}</span>
-            </div>
-            <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground" data-testid="outreach-touch-people">
-              <span>
-                {t('outreach.timeline.sender', 'Sender')}: <span className="text-foreground">{userLabel(touch.senderUserId)}</span>
-              </span>
-              <span>
-                {t('outreach.timeline.owner', 'Owner')}: <span className="text-foreground">{userLabel(touch.ownerUserId)}</span>
-              </span>
-              {touch.followUpDueAt && (touch.outcome === 'pending' || touch.outcome === 'no_reply') ? (
-                <span>
-                  {t('outreach.timeline.followUpDue', 'Follow-up due')}: <span className="text-foreground">{formatDate(touch.followUpDueAt)}</span>
-                </span>
-              ) : null}
-            </div>
-            {touch.text ? <p className="mt-2 whitespace-pre-wrap text-sm">{touch.text}</p> : null}
-            {touch.note ? <p className="mt-1 text-xs text-muted-foreground">{touch.note}</p> : null}
-            {canAct && options.length > 0 && !blockedByPending ? (
-              <div className="mt-2 flex flex-wrap items-end gap-2">
-                <div className="space-y-1">
-                  <Label htmlFor={`outreach-outcome-${touch.id}`} className="text-xs">
-                    {t('outreach.timeline.logOutcome', 'Log outcome')}
-                  </Label>
-                  <Select value={choice} onValueChange={(value) => setSelected((current) => ({ ...current, [touch.id]: value }))}>
-                    <SelectTrigger id={`outreach-outcome-${touch.id}`} className="h-8 w-44" data-testid="outreach-outcome-select">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {options.map((outcome) => (
-                        <SelectItem key={outcome} value={outcome}>
-                          {t(`outreach.touch.outcome.${outcome}`, outcome)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              <div className="min-w-0 flex-1 pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-medium">{t(`outreach.touch.action.${touch.action}`, touch.action)}</span>
+                    <span className="text-muted-foreground">{t(`outreach.touch.channel.${touch.channel}`, touch.channel)}</span>
+                    <TouchOutcomeBadge outcome={touch.outcome} />
+                  </div>
+                  <span className="text-xs text-muted-foreground">{formatDate(touch.occurredAt)}</span>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!choice || pendingKey !== null}
-                  onClick={() => void onOutcome(touch, choice as TouchOutcome)}
-                  data-testid="outreach-outcome-save"
-                >
-                  {t('outreach.actions.saveOutcome', 'Save outcome')}
-                </Button>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="outreach-touch-people">
+                  <span>
+                    {t('outreach.timeline.sender', 'Sender')}: <span className="text-foreground">{userLabel(touch.senderUserId)}</span>
+                  </span>
+                  <span>
+                    {t('outreach.timeline.owner', 'Owner')}: <span className="text-foreground">{userLabel(touch.ownerUserId)}</span>
+                  </span>
+                  {touch.followUpDueAt && (touch.outcome === 'pending' || touch.outcome === 'no_reply') ? (
+                    <span>
+                      {t('outreach.timeline.followUpDue', 'Follow-up due')}: <span className="text-foreground">{formatDate(touch.followUpDueAt)}</span>
+                    </span>
+                  ) : null}
+                </div>
+                {touch.text ? <p className="mt-2 whitespace-pre-wrap rounded-md bg-muted/40 px-3 py-2 text-sm">{touch.text}</p> : null}
+                {touch.note ? <p className="mt-1 text-xs text-muted-foreground">{touch.note}</p> : null}
+                {canAct && options.length > 0 && !blockedByPending ? (
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                    <div className="space-y-1">
+                      <Label htmlFor={`outreach-outcome-${touch.id}`} className="text-xs">
+                        {t('outreach.timeline.logOutcome', 'Log outcome')}
+                      </Label>
+                      <Select value={choice} onValueChange={(value) => setSelected((current) => ({ ...current, [touch.id]: value }))}>
+                        <SelectTrigger id={`outreach-outcome-${touch.id}`} className="h-8 w-44" data-testid="outreach-outcome-select">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {options.map((outcome) => (
+                            <SelectItem key={outcome} value={outcome}>
+                              {t(`outreach.touch.outcome.${outcome}`, outcome)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!choice || pendingKey !== null}
+                      onClick={() => void onOutcome(touch, choice as TouchOutcome)}
+                      data-testid="outreach-outcome-save"
+                    >
+                      {t('outreach.actions.saveOutcome', 'Save outcome')}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </li>
-        )
-      })}
-    </ol>
+            </li>
+          )
+        })}
+      </ol>
+      {view.hiddenCount > 0 || showAll ? (
+        <Button type="button" size="sm" variant="ghost" onClick={() => setShowAll((current) => !current)} data-testid="outreach-timeline-toggle">
+          {showAll ? <ChevronUp className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}
+          {showAll
+            ? t('outreach.timeline.showLess', 'Show latest only')
+            : t('outreach.timeline.showAll', 'Show all {count} touches', { count: touches.length })}
+        </Button>
+      ) : null}
+    </div>
   )
 }
 
-export function OutreachWorkspace({ prospectId }: { prospectId: string }) {
+export function OutreachWorkspace({ prospectId, variant = 'full', onChanged }: OutreachWorkspaceProps) {
   const t = useT()
+  const embedded = variant === 'embedded'
+  const [composerOpen, setComposerOpen] = React.useState(false)
+  const onChangedRef = React.useRef(onChanged)
+  React.useEffect(() => {
+    onChangedRef.current = onChanged
+  })
+  const liveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const [overview, setOverview] = React.useState<OutreachOverview | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
@@ -168,6 +209,28 @@ export function OutreachWorkspace({ prospectId }: { prospectId: string }) {
   React.useEffect(() => {
     void load()
   }, [load])
+
+  const handleLiveEvent = React.useCallback(
+    (event: AppEventPayload) => {
+      const eventProspectId = event.payload?.prospectId
+      if (typeof eventProspectId === 'string' && eventProspectId !== prospectId) return
+      if (liveTimerRef.current) clearTimeout(liveTimerRef.current)
+      liveTimerRef.current = setTimeout(() => {
+        liveTimerRef.current = null
+        void load()
+      }, LIVE_RELOAD_DEBOUNCE_MS)
+    },
+    [load, prospectId],
+  )
+
+  React.useEffect(
+    () => () => {
+      if (liveTimerRef.current) clearTimeout(liveTimerRef.current)
+    },
+    [],
+  )
+
+  useAppEvent('outreach.*', handleLiveEvent, [handleLiveEvent])
 
   const userIds = React.useMemo(
     () => [
@@ -205,6 +268,7 @@ export function OutreachWorkspace({ prospectId }: { prospectId: string }) {
     } finally {
       setPendingKey(null)
       await load()
+      onChangedRef.current?.()
     }
   }, [load, prospectId, retryLastMutation, runMutation, t])
 
@@ -293,24 +357,43 @@ export function OutreachWorkspace({ prospectId }: { prospectId: string }) {
     if (!result.ok) flash(result.message, 'error')
   }
 
+  const showComposer = !embedded || composerOpen || activeDrafts.length === 0
+  const composerCollapsible = embedded && activeDrafts.length > 0
+  const SectionHeading = embedded ? 'h3' : 'h2'
+
   return (
-    <div className="space-y-4" data-testid="outreach-workspace" data-prospect-id={prospect.id}>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
-        <div className="space-y-1">
-          <div className="text-base font-semibold">{prospect.personName ?? t('outreach.unknownPerson', 'Unknown person')}</div>
-          <div className="text-sm text-muted-foreground">{prospect.companyName ?? '—'}</div>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            <OutreachStateBadge state={prospect.outreachState} />
-            <span>
-              {t('outreach.header.owner', 'Owner')}: <span className="text-foreground">{userLabel(prospect.ownerUserId)}</span>
+    <div className="space-y-5" data-testid="outreach-workspace" data-prospect-id={prospect.id} data-variant={variant}>
+      <div
+        className={
+          embedded
+            ? 'flex flex-wrap items-center justify-between gap-3'
+            : 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-5'
+        }
+      >
+        <div className="min-w-0 space-y-2">
+          {embedded ? null : (
+            <div className="space-y-0.5">
+              <div className="text-base font-semibold">{prospect.personName ?? t('outreach.unknownPerson', 'Unknown person')}</div>
+              <div className="text-sm text-muted-foreground">{prospect.companyName ?? '—'}</div>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+            {embedded ? null : <OutreachStateBadge state={prospect.outreachState} />}
+            <span className="inline-flex items-center gap-1.5">
+              {t('outreach.header.owner', 'Owner')}:
+              {prospect.ownerUserId ? <Avatar label={userLabel(prospect.ownerUserId)} size="xs" /> : null}
+              <span className="text-foreground">{userLabel(prospect.ownerUserId)}</span>
             </span>
             {prospect.operatorUserId ? (
-              <span>
-                {t('outreach.header.operator', 'Operator')}: <span className="text-foreground">{userLabel(prospect.operatorUserId)}</span>
+              <span className="inline-flex items-center gap-1.5">
+                {t('outreach.header.operator', 'Operator')}:
+                <Avatar label={userLabel(prospect.operatorUserId)} size="xs" />
+                <span className="text-foreground">{userLabel(prospect.operatorUserId)}</span>
               </span>
             ) : null}
             {overview.followUpDueAt ? (
-              <span data-testid="outreach-follow-up-due">
+              <span className="inline-flex items-center gap-1.5" data-testid="outreach-follow-up-due">
+                <CalendarClock className="size-3.5" aria-hidden />
                 {t('outreach.header.followUpDue', 'Follow-up due')}: <span className="text-foreground">{formatDate(overview.followUpDueAt)}</span>
               </span>
             ) : null}
@@ -333,7 +416,30 @@ export function OutreachWorkspace({ prospectId }: { prospectId: string }) {
       </div>
 
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold">{t('outreach.drafts.title', 'Drafts')}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SectionHeading className="flex items-center gap-2 text-sm font-semibold">
+            <MessagesSquare className="size-4 text-muted-foreground" aria-hidden />
+            {t('outreach.drafts.title', 'Drafts')}
+          </SectionHeading>
+          {composerCollapsible ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setComposerOpen((current) => !current)}
+              aria-expanded={composerOpen}
+              data-testid="outreach-composer-toggle"
+            >
+              <PenLine className="size-4" aria-hidden />
+              {composerOpen ? t('outreach.drafts.hideComposer', 'Hide new draft') : t('outreach.drafts.writeNew', 'Write a new draft')}
+            </Button>
+          ) : null}
+        </div>
+        {embedded && activeDrafts.length === 0 ? (
+          <p className="text-sm text-muted-foreground" data-testid="outreach-no-active-draft">
+            {t('outreach.drafts.noneYet', 'No draft waiting yet. The agent drafts one after research, or write your own below.')}
+          </p>
+        ) : null}
         {activeDrafts.map((draft) => (
           <DraftPanel
             key={draft.id}
@@ -344,46 +450,53 @@ export function OutreachWorkspace({ prospectId }: { prospectId: string }) {
             pendingKey={pendingKey}
             run={run}
             onLogAsSent={openLogAsSent}
+            ownerLabel={userLabel(prospect.ownerUserId)}
           />
         ))}
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1">
-              <Label htmlFor="outreach-new-channel">{t('outreach.drafts.newChannel', 'New draft channel')}</Label>
-              <Select value={selectedChannel} onValueChange={setNewChannel}>
-                <SelectTrigger id="outreach-new-channel" className="w-60" data-testid="outreach-new-channel">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {channelChoices.map((channel) => (
-                    <SelectItem key={channel} value={channel}>
-                      {t(`outreach.channel.${channel}`, channel)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+        {showComposer ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="space-y-1">
+                <Label htmlFor={`outreach-new-channel-${prospect.id}`}>{t('outreach.drafts.newChannel', 'New draft channel')}</Label>
+                <Select value={selectedChannel} onValueChange={setNewChannel}>
+                  <SelectTrigger id={`outreach-new-channel-${prospect.id}`} className="w-60" data-testid="outreach-new-channel">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {channelChoices.map((channel) => (
+                      <SelectItem key={channel} value={channel}>
+                        {t(`outreach.channel.${channel}`, channel)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
+            {hasActiveForChannel ? (
+              <p className="text-xs text-muted-foreground">
+                {t('outreach.drafts.replaceHint', 'Creating a new draft on this channel supersedes the active one.')}
+              </p>
+            ) : null}
+            <DraftPanel
+              key={`new-${selectedChannel}`}
+              overview={overview}
+              draft={null}
+              channel={selectedChannel}
+              blockedReason={blockedReason}
+              pendingKey={pendingKey}
+              run={run}
+              onLogAsSent={openLogAsSent}
+              ownerLabel={userLabel(prospect.ownerUserId)}
+            />
           </div>
-          {hasActiveForChannel ? (
-            <p className="text-xs text-muted-foreground">
-              {t('outreach.drafts.replaceHint', 'Creating a new draft on this channel supersedes the active one.')}
-            </p>
-          ) : null}
-          <DraftPanel
-            key={`new-${selectedChannel}`}
-            overview={overview}
-            draft={null}
-            channel={selectedChannel}
-            blockedReason={blockedReason}
-            pendingKey={pendingKey}
-            run={run}
-            onLogAsSent={openLogAsSent}
-          />
-        </div>
+        ) : null}
       </div>
 
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold">{t('outreach.timeline.title', 'Touch timeline')}</h2>
+        <SectionHeading className="flex items-center gap-2 text-sm font-semibold">
+          <History className="size-4 text-muted-foreground" aria-hidden />
+          {t('outreach.timeline.title', 'Touch timeline')}
+        </SectionHeading>
         <TouchTimeline
           touches={overview.touches}
           userLabel={userLabel}
@@ -391,6 +504,7 @@ export function OutreachWorkspace({ prospectId }: { prospectId: string }) {
           pendingConnectionTouchId={overview.pendingConnectionTouchId}
           pendingKey={pendingKey}
           onOutcome={recordOutcome}
+          limit={embedded ? EMBEDDED_TIMELINE_LIMIT : undefined}
         />
       </div>
 

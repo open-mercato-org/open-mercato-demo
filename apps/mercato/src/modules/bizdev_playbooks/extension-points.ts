@@ -15,6 +15,13 @@ export const extensionPoints = defineModuleExtensionPoints({
       contextContract: 'bizdev_playbooks.strategy.detail.v1',
       source: 'components/StrategyDetail.tsx',
     }),
+    strategyDetailActivity: injectionExtensionHost({
+      family: 'detail',
+      spotId: 'bizdev_playbooks.strategy.detail:activity',
+      supported: ['render-widget'],
+      contextContract: 'bizdev_playbooks.strategy.detail.v1',
+      source: 'components/StrategyDetail.tsx',
+    }),
     strategiesTable: dataTableExtensionHost({
       tableId: 'bizdev_playbooks.strategies.list',
       source: 'components/StrategiesTable.tsx',

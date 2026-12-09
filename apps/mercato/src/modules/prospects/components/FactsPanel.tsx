@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { z } from 'zod'
-import { Plus } from 'lucide-react'
+import { Check, ExternalLink, Plus, X } from 'lucide-react'
 import type { CrudField } from '@open-mercato/ui/backend/CrudForm'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { ErrorMessage, LoadingMessage } from '@open-mercato/ui/backend/detail'
@@ -14,6 +14,7 @@ import { TEXT_LIMITS } from '../data/constants'
 import { fetchProspectsList, postProspectsAction } from './api'
 import { FactStatusChip } from './badges'
 import { FormDialog } from './FormDialog'
+import { factKeyLabel, sourceHost } from './labels'
 import { useProspectsMutation } from './useProspectsMutation'
 import type { FactItem } from './types'
 
@@ -23,6 +24,8 @@ type FactsPanelProps = {
   canManage: boolean
   canConfirm: boolean
   onChanged?: () => void
+  refreshSignal?: number
+  embedded?: boolean
 }
 
 type AddFactValues = { key: string; value: string; sourceUrl: string; observedAt: string }
@@ -32,7 +35,7 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-export function FactsPanel({ customerCompanyId, strategyId, canManage, canConfirm, onChanged }: FactsPanelProps) {
+export function FactsPanel({ customerCompanyId, strategyId, canManage, canConfirm, onChanged, refreshSignal = 0, embedded = false }: FactsPanelProps) {
   const t = useT()
   const mutate = useProspectsMutation('prospects:facts')
   const [items, setItems] = React.useState<FactItem[]>([])
@@ -42,10 +45,11 @@ export function FactsPanel({ customerCompanyId, strategyId, canManage, canConfir
   const [addOpen, setAddOpen] = React.useState(false)
   const [rejecting, setRejecting] = React.useState<FactItem | null>(null)
   const [busyId, setBusyId] = React.useState<string | null>(null)
+  const loadedRef = React.useRef(false)
 
   React.useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    if (!loadedRef.current) setLoading(true)
     setError(null)
     fetchProspectsList<FactItem>('/facts', { customerCompanyId, pageSize: '100', sortField: 'observedAt', sortDir: 'desc' })
       .then((result) => {
@@ -55,12 +59,14 @@ export function FactsPanel({ customerCompanyId, strategyId, canManage, canConfir
         if (!cancelled) setError(t('prospects.facts.loadError', 'Failed to load facts.'))
       })
       .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (cancelled) return
+        loadedRef.current = true
+        setLoading(false)
       })
     return () => {
       cancelled = true
     }
-  }, [customerCompanyId, reloadKey, t])
+  }, [customerCompanyId, refreshSignal, reloadKey, t])
 
   const refresh = React.useCallback(() => {
     setReloadKey((current) => current + 1)
@@ -167,50 +173,74 @@ export function FactsPanel({ customerCompanyId, strategyId, canManage, canConfir
     [mutate, refresh, rejecting, t],
   )
 
+  const addButton = canManage ? (
+    <Button type="button" variant={embedded ? 'ghost' : 'outline'} size="sm" onClick={() => setAddOpen(true)}>
+      <Plus className="size-4" aria-hidden />
+      {t('prospects.facts.add', 'Add fact')}
+    </Button>
+  ) : null
+
   return (
     <div className="space-y-3" data-testid="prospects-facts-panel">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{t('prospects.facts.title', 'Facts')}</h3>
-        {canManage ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => setAddOpen(true)}>
-            <Plus className="size-4" aria-hidden />
-            {t('prospects.facts.add', 'Add fact')}
-          </Button>
-        ) : null}
-      </div>
+      {embedded ? null : (
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-medium">{t('prospects.facts.title', 'Facts')}</h3>
+          {addButton}
+        </div>
+      )}
       {loading ? <LoadingMessage label={t('prospects.facts.loading', 'Loading facts…')} /> : null}
       {!loading && error ? <ErrorMessage label={error} /> : null}
       {!loading && !error && items.length === 0 ? (
-        <EmptyState title={t('prospects.facts.empty', 'No facts recorded yet')} />
+        <EmptyState
+          title={t('prospects.facts.empty', 'No facts recorded yet')}
+          description={t('prospects.facts.emptyDescription', 'Research will add facts with sources')}
+        />
       ) : null}
       {!loading && !error && items.length > 0 ? (
-        <ul className="divide-y divide-border rounded-md border border-border">
+        <ul className={embedded ? 'divide-y divide-border' : 'divide-y divide-border rounded-md border border-border'}>
           {items.map((fact) => (
-            <li key={fact.id} className="flex flex-wrap items-start justify-between gap-3 p-3" data-testid={`prospects-fact-${fact.key}`}>
+            <li
+              key={fact.id}
+              className={embedded ? 'space-y-2 py-3 first:pt-0 last:pb-0' : 'flex flex-wrap items-start justify-between gap-3 p-3'}
+              data-testid={`prospects-fact-${fact.key}`}
+            >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{fact.key}</span>
+                  <span className="text-sm font-medium" title={fact.key}>{factKeyLabel(t, fact.key)}</span>
                   <FactStatusChip status={fact.status} />
-                  {fact.confidence !== null ? (
-                    <span className="text-xs text-muted-foreground">
-                      {t('prospects.facts.confidence', 'Confidence {value}', { value: fact.confidence.toFixed(2) })}
-                    </span>
-                  ) : null}
                 </div>
-                <p className="break-words text-sm">{fact.value}</p>
-                <p className="text-xs text-muted-foreground">
-                  {fact.observedAt ?? '—'} ·{' '}
-                  <a className="underline" href={fact.sourceUrl} target="_blank" rel="noopener noreferrer">
-                    {t('prospects.facts.source', 'Source')}
+                <p className="break-words text-sm text-muted-foreground">{fact.value}</p>
+                <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                  <span>{fact.observedAt ?? '—'}</span>
+                  <span aria-hidden>·</span>
+                  <a
+                    className="inline-flex items-center gap-1 underline-offset-2 hover:text-foreground hover:underline"
+                    href={fact.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={fact.sourceUrl}
+                  >
+                    {sourceHost(fact.sourceUrl) ?? t('prospects.facts.source', 'Source')}
+                    <ExternalLink className="size-3" aria-hidden />
                   </a>
+                  {fact.confidence !== null ? (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span>
+                        {t('prospects.facts.confidence', 'Confidence {value}', { value: `${Math.round(fact.confidence <= 1 ? fact.confidence * 100 : fact.confidence)}%` })}
+                      </span>
+                    </>
+                  ) : null}
                 </p>
               </div>
               {canConfirm && fact.status === 'likely' ? (
                 <div className="flex shrink-0 gap-2">
                   <Button type="button" size="sm" disabled={busyId === fact.id} onClick={() => confirmFact(fact)}>
+                    <Check className="size-4" aria-hidden />
                     {t('prospects.facts.confirm', 'Confirm')}
                   </Button>
                   <Button type="button" size="sm" variant="outline" disabled={busyId === fact.id} onClick={() => setRejecting(fact)}>
+                    <X className="size-4" aria-hidden />
                     {t('prospects.facts.reject', 'Reject')}
                   </Button>
                 </div>
@@ -219,6 +249,7 @@ export function FactsPanel({ customerCompanyId, strategyId, canManage, canConfir
           ))}
         </ul>
       ) : null}
+      {embedded && addButton ? <div className="-ml-2.5">{addButton}</div> : null}
       <FormDialog<AddFactValues>
         open={addOpen}
         testId="prospects-add-fact-dialog"

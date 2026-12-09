@@ -1,4 +1,4 @@
-import { buildMatchContext } from '../lib/context'
+import { buildMatchContext, canonicalIndustry, canonicalSeat } from '../lib/context'
 import type { ProspectScoringData } from '../lib/scoringData'
 import { factRecordSchema, seatSetSchema, takeOverSchema } from '../data/validators'
 import type { Prospect } from '../data/entities'
@@ -48,7 +48,7 @@ describe('match context', () => {
     expect(context.facts.headcount).toEqual({ value: '640', observedAt: '2026-10-01', ageDays: 60 })
     expect(factIds.headcount).toBe('f-new')
     expect(context.triggers).toEqual([{ key: 'trigger:new_coo', ageDays: 41 }])
-    expect(context.company).toEqual({ industry: 'Logistics', headcount: 640, country: 'DE', isCustomer: true })
+    expect(context.company).toEqual({ industry: 'logistics', headcount: 640, country: 'DE', isCustomer: true })
     expect(context.person).toEqual({ seat: 'COO', seniority: 'c_level', warmthLevel: 'acquaintance' })
   })
 })
@@ -88,5 +88,22 @@ describe('text limits are refused, never truncated', () => {
     expect(seatSetSchema.safeParse(seat).success).toBe(false)
     expect(seatSetSchema.safeParse({ ...seat, rank: 3 }).success).toBe(true)
     expect(takeOverSchema.safeParse({ id: '00000000-0000-4000-8000-000000000003', reason: 'r'.repeat(501) }).success).toBe(false)
+  })
+})
+
+describe('canonical hook vocabulary', () => {
+  it('maps free-text industries onto hook industry tags', () => {
+    expect(canonicalIndustry('Freight forwarding, contract logistics and 3PL warehousing')).toBe('3pl')
+    expect(canonicalIndustry('The group provides transport, freight forwarding and warehousing')).toBe('freight forwarding')
+    expect(canonicalIndustry('Food logistics and road transport')).toBe('logistics')
+    expect(canonicalIndustry('Industrial machinery')).toBe('Industrial machinery')
+    expect(canonicalIndustry(null)).toBeNull()
+  })
+
+  it('maps seat titles onto hook seat names', () => {
+    expect(canonicalSeat('Head of Strategy & Operations')).toBe('Head of Operations')
+    expect(canonicalSeat('Chief Operating Officer')).toBe('COO')
+    expect(canonicalSeat('Betriebsleiter (Operations Manager)')).toBe('Head of Operations')
+    expect(canonicalSeat('Managing Director')).toBe('Managing Director')
   })
 })

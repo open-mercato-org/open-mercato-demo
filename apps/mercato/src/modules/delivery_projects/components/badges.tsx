@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { StatusBadge, type StatusBadgeVariant } from '@open-mercato/ui/primitives/status-badge'
-import { Progress } from '@open-mercato/ui/primitives/progress'
+import { CircularProgress, Progress } from '@open-mercato/ui/primitives/progress'
 import type { MilestoneProgressDto } from './types'
 
 const PROJECT_STATUS_VARIANTS: Record<string, StatusBadgeVariant> = {
@@ -57,6 +57,35 @@ export function ProgressSummary({ progress }: { progress: MilestoneProgressDto |
       <span className="text-xs text-muted-foreground">
         {t('delivery_projects.progress.label', '{closed}/{total}', { closed, total: progress.total })}
       </span>
+    </div>
+  )
+}
+
+export function ProgressRingSummary({ progress }: { progress: MilestoneProgressDto | null | undefined }) {
+  const t = useT()
+  if (!progress || progress.total === 0) {
+    return <span className="text-xs text-muted-foreground">{t('delivery_projects.progress.none', 'No milestones')}</span>
+  }
+  const closed = progress.done + progress.skipped
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <CircularProgress
+        value={closed}
+        max={progress.total}
+        size="sm"
+        tone={progress.allClosed ? 'success' : 'accent'}
+        ariaLabel={t('delivery_projects.progress.aria', '{closed} of {total} milestones closed', { closed, total: progress.total })}
+      />
+      <div className="min-w-0 leading-tight">
+        <p className="text-sm font-medium">
+          {t('delivery_projects.progress.ofTotal', '{closed} of {total}', { closed, total: progress.total })}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {progress.allClosed
+            ? t('delivery_projects.progress.allClosed', 'All closed')
+            : t('delivery_projects.progress.openCount', '{count} open', { count: progress.open })}
+        </p>
+      </div>
     </div>
   )
 }

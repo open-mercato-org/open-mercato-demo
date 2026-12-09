@@ -20,7 +20,9 @@ import {
   scoutPersistArgsSchema,
   scoutPrepareArgsSchema,
 } from '../data/validators'
+import type { CommandBus } from '@open-mercato/shared/lib/commands'
 import { createAgentCommandDeps, executeAsAgent, type AgentCommandDeps } from './agentCommands'
+import { systemContext } from './processStarter'
 import { buildResearchInput, buildScoutInput, loadScoutExclusions, loadStrategyBrief } from './context'
 import { buildDrafterInput, buildRepairInput, parseDraftResult, resolveDraftChannel, validateDraft, type DrafterInput } from './drafting'
 import { notifyDraftReady } from './notify'
@@ -113,6 +115,26 @@ export async function findAgentRun(
 
 const PROCESS_SUBJECT: Record<ProcessKey, PipelineSubjectKind> = { scout: 'strategy', research: 'company', draft: 'prospect' }
 
+const RESEARCH_STATUS_BY_PIPELINE_STATUS: Partial<Record<string, 'researching' | 'researched' | 'failed'>> = {
+  running: 'researching',
+  done: 'researched',
+  failed: 'failed',
+}
+
+async function syncCompanyResearchStatus(deps: WorkflowFunctionDeps, scope: BizdevScope, companyId: string, pipelineStatus: string): Promise<void> {
+  const status = RESEARCH_STATUS_BY_PIPELINE_STATUS[pipelineStatus]
+  if (!status) return
+  try {
+    const commandBus = deps.container.resolve<CommandBus>('commandBus')
+    await commandBus.execute('prospects.company.research_status.set', {
+      input: { tenantId: scope.tenantId, organizationId: scope.organizationId, customerCompanyId: companyId, status },
+      ctx: systemContext(deps.container, scope),
+    })
+  } catch (err) {
+    logger.warn('Could not sync the company research status', { companyId, status, error: errorText(err) })
+  }
+}
+
 async function recordFor(
   deps: WorkflowFunctionDeps,
   scope: BizdevScope,
@@ -120,6 +142,9 @@ async function recordFor(
   update: Parameters<typeof recordPipelineUpdate>[3],
 ): Promise<void> {
   await recordPipelineUpdate(deps.em(), scope, subject, update, deps.now())
+  if (subject.kind === 'company' && update.process === 'research') {
+    await syncCompanyResearchStatus(deps, scope, subject.id, update.status)
+  }
 }
 
 export function createScoutPrepareFunction(deps: WorkflowFunctionDeps): BizdevWorkflowFunction<{ agentInput: unknown; strategyName: string }> {

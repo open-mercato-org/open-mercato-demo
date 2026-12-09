@@ -12,6 +12,14 @@ export const injectionTable: ModuleInjectionTable = {
     widgetId: 'bizdev_agents.injection.find-companies-button',
     priority: 50,
   },
+  'bizdev_playbooks.strategy.detail:activity': {
+    widgetId: 'bizdev_agents.injection.strategy-agent-activity',
+    priority: 50,
+  },
+  'prospects.company.detail:activity': {
+    widgetId: 'bizdev_agents.injection.company-agent-activity',
+    priority: 50,
+  },
   'detail:customers.person:tabs': [historyTab],
   'customers.person.detail:tabs': [historyTab],
   'detail:customers.company:tabs': [historyTab],

@@ -12,6 +12,9 @@ export type PipelineRunItem = RunLike & {
   customerCompanyId: string | null
   agentRunId: string | null
   agentId: string | null
+  workflowInstanceId: string | null
+  startedAt: string | null
+  finishedAt: string | null
   details: Record<string, unknown> | null
   updatedAt: string | null
 }

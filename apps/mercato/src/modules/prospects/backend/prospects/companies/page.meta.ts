@@ -4,8 +4,8 @@ export const metadata = {
   pageTitle: 'Target companies',
   pageTitleKey: 'prospects.nav.companies',
   pageGroup: 'BizDev',
-  pageGroupKey: 'prospects.nav.group',
-  pageOrder: 121,
+  pageGroupKey: 'bizdev_playbooks.nav.group',
+  pageOrder: 110,
   icon: 'target',
   breadcrumb: [{ label: 'Target companies', labelKey: 'prospects.nav.companies' }],
 }

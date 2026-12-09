@@ -63,12 +63,10 @@ function StatCard({
   value: string
 }) {
   return (
-    <div className="rounded-2xl border bg-background px-4 py-4">
-      <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        {icon}
-        {label}
-      </div>
-      <div className="text-xl font-semibold text-foreground">{value}</div>
+    <div className="flex flex-col items-center gap-1 px-2 py-3">
+      <span className="text-muted-foreground" aria-hidden="true">{icon}</span>
+      <span className="text-xl font-semibold tabular-nums text-foreground">{value}</span>
+      <span className="text-xs leading-tight text-muted-foreground">{label}</span>
     </div>
   )
 }
@@ -85,41 +83,41 @@ export function DealWonPopup({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose() }}>
-      <DialogContent className="max-h-[90vh] overflow-hidden p-0 sm:max-w-[420px]">
+      <DialogContent className="max-h-[90vh] overflow-hidden p-0 sm:max-w-md">
         <VisuallyHidden>
           <DialogTitle>{t('customers.deals.detail.won.title', 'Closed successfully')}</DialogTitle>
         </VisuallyHidden>
         <div className="max-h-[90vh] overflow-y-auto rounded-2xl bg-card">
-          <div className="px-6 pb-5 pt-6">
-            {/* TODO(ds-review): decorative gradient — consider defining a named gradient token if reused */}
-            <div className="flex h-[200px] items-center justify-center rounded-2xl bg-[linear-gradient(135deg,rgba(141,150,244,0.5),rgba(198,203,254,0.95))] text-foreground">
-              <Trophy className="size-24" strokeWidth={1.5} />
-            </div>
-          </div>
-
-          <div className="space-y-5 px-7 pb-7 text-center">
-            <div className="space-y-2">
-              <h2 className="text-2xl font-bold leading-tight text-foreground">
+          <div className="flex flex-col items-center gap-3 border-b bg-status-success-bg px-6 pb-6 pt-8 text-center">
+            <span className="flex size-16 items-center justify-center rounded-full bg-background text-status-success-icon shadow-sm ring-4 ring-status-success-border">
+              <Trophy className="size-8" strokeWidth={1.75} aria-hidden="true" />
+            </span>
+            <div className="space-y-1">
+              <h2 className="text-xl font-semibold leading-tight text-foreground">
                 {t('customers.deals.detail.won.title', 'Closed successfully')}
               </h2>
-              <p className="text-sm font-medium text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {t('customers.deals.detail.won.subtitle', 'You are a sales machine!')}
               </p>
             </div>
+          </div>
 
-            <div className="rounded-xl border bg-muted/20 px-4 py-4">
-              <p className="text-overline font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                {dealTitle}
-              </p>
-              <p className="mt-2 text-2xl font-bold text-primary">
-                {stats ? formatCurrency(stats.dealValue, stats.dealCurrency) : '—'}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
+          <div className="space-y-4 px-6 pb-6 pt-5">
+            <div className="space-y-1 text-center">
+              <p className="line-clamp-2 text-sm font-medium text-foreground">{dealTitle}</p>
+              {stats && stats.dealValue !== null && Number.isFinite(stats.dealValue) ? (
+                <p className="text-2xl font-semibold tabular-nums text-foreground">
+                  {formatCurrency(stats.dealValue, stats.dealCurrency)}
+                </p>
+              ) : null}
+              <p className="text-xs text-muted-foreground">
                 {t('customers.deals.detail.won.closed', 'Won')} · {stats ? formatClosedDate(stats.closedAt, t) : '—'}
+                {' · '}
+                {stats?.pipelineName ?? t('customers.deals.detail.won.pipelineFallback', 'Current pipeline')}
               </p>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 divide-x rounded-xl border bg-muted/20">
               <StatCard
                 icon={<ChartColumnIncreasing className="size-4" />}
                 label={t('customers.deals.detail.won.dealsThisWeek', 'Deals this week')}
@@ -137,16 +135,7 @@ export function DealWonPopup({
               />
             </div>
 
-            <div className="rounded-2xl border bg-muted/30 px-4 py-4">
-              <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                {t('customers.deals.detail.won.pipeline', 'Pipeline')}
-              </div>
-              <div className="mt-2 text-sm text-foreground">
-                {stats?.pipelineName ?? t('customers.deals.detail.won.pipelineFallback', 'Current pipeline')}
-              </div>
-            </div>
-
-            <div className="space-y-2">
+            <div className="flex flex-col gap-2 pt-1">
               {onViewDashboard ? (
                 <Button type="button" className="w-full" onClick={onViewDashboard}>
                   {t('customers.deals.detail.won.primaryAction', 'View sales report')}

@@ -27,7 +27,7 @@ const SOURCE_ENTITY_TYPES: Record<ProcessKey, string> = {
   draft: 'prospects:prospect',
 }
 
-function systemContext(container: Resolver, scope: BizdevScope): CommandRuntimeContext {
+export function systemContext(container: Resolver, scope: BizdevScope): CommandRuntimeContext {
   return {
     container: container as unknown as AwilixContainer,
     auth: null,

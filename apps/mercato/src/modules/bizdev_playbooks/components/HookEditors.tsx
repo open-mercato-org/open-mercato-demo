@@ -3,8 +3,6 @@
 import * as React from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { CrudCustomFieldRenderProps } from '@open-mercato/ui/backend/CrudForm'
-import { ConditionBuilder } from '@open-mercato/core/modules/business_rules/components/ConditionBuilder'
-import type { GroupCondition } from '@open-mercato/core/modules/business_rules/components/utils/conditionValidation'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { CheckboxField } from '@open-mercato/ui/primitives/checkbox-field'
 import { IconButton } from '@open-mercato/ui/primitives/icon-button'
@@ -13,6 +11,7 @@ import { Textarea } from '@open-mercato/ui/primitives/textarea'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { HOOK_CHANNELS, LIMITS, conditionNodeSchema, type ConditionNode } from '../data/validators'
 import { extractTemplatePlaceholders, renderTemplatePreview } from '../lib/hookRules'
+import { HookRuleBuilder } from './HookRuleBuilder'
 
 export type FigureRow = { key: string; label: string; value: string; unit: string }
 
@@ -32,12 +31,6 @@ export function readFigureRows(value: unknown): FigureRow[] {
 export function readCondition(value: unknown): ConditionNode | null {
   const parsed = conditionNodeSchema.safeParse(value)
   return parsed.success ? parsed.data : null
-}
-
-function toGroup(node: ConditionNode | null): GroupCondition | null {
-  if (!node) return null
-  if (Array.isArray((node as { rules?: unknown }).rules)) return node as unknown as GroupCondition
-  return { operator: 'AND', rules: [node as unknown as GroupCondition['rules'][number]] }
 }
 
 function FieldError({ error }: { error?: string }) {
@@ -181,11 +174,7 @@ export function ConditionEditor({ id, value, setValue, error, disabled }: CrudCu
         </Button>
       </div>
       {mode === 'builder' ? (
-        <ConditionBuilder
-          value={toGroup(node)}
-          onChangeAction={(group) => setValue(group)}
-          maxDepth={4}
-        />
+        <HookRuleBuilder value={node} onChange={setValue} disabled={disabled} intent={id === 'dontUseWhen' ? 'avoid' : 'use'} />
       ) : (
         <Textarea
           value={draft}
@@ -196,12 +185,14 @@ export function ConditionEditor({ id, value, setValue, error, disabled }: CrudCu
           onChange={(event) => applyJson(event.target.value)}
         />
       )}
+      {mode === 'json' ? (
       <p className="text-xs text-muted-foreground">
         {t(
           'bizdev_playbooks.hooks.condition.help',
           'Fields: company.industry, company.headcount, company.country, company.isCustomer, person.seat, person.seniority, person.warmthLevel, factKeys, facts.<key>.value, triggerKeys, triggers.<key>.ageDays (keys use _ instead of :, e.g. trigger_new_coo).',
         )}
       </p>
+      ) : null}
       {jsonError ? <p className="text-sm text-status-error-text">{jsonError}</p> : null}
       <FieldError error={error} />
     </div>

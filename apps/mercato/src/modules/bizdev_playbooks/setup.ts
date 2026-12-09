@@ -20,6 +20,8 @@ const BIZDEV_CRM_FEATURES = [
   'customers.interactions.manage',
   'customers.activities.view',
   'customers.pipelines.view',
+  'customers.roles.view',
+  'workflows.tasks.view',
   'dashboards.view',
   'auth.users.list',
 ]

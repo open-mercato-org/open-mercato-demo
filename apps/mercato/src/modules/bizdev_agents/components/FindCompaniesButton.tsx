@@ -4,6 +4,7 @@ import * as React from 'react'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { Button } from '@open-mercato/ui/primitives/button'
+import { SimpleTooltip } from '@open-mercato/ui/primitives/tooltip'
 import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { BIZDEV_AGENTS_FEATURES } from '../data/constants'
 import { fetchPipelineRuns, startProcess, type PipelineRunItem } from './api'
@@ -55,6 +56,12 @@ export function FindCompaniesButton({ strategyId, published }: { strategyId: str
     }
   }
 
+  const button = (
+    <Button type="button" onClick={onClick} disabled={busy || running || !published} data-testid="bizdev-find-companies">
+      {running ? t('bizdev_agents.scout.running', 'Finding companies…') : t('bizdev_agents.scout.button', 'Find companies')}
+    </Button>
+  )
+
   return (
     <span className="inline-flex items-center gap-2">
       {run && !running && run.lastProcess === 'scout' && added !== null ? (
@@ -62,9 +69,15 @@ export function FindCompaniesButton({ strategyId, published }: { strategyId: str
           {t('bizdev_agents.scout.lastRun', 'Last run added {count}', { count: added })}
         </span>
       ) : null}
-      <Button type="button" onClick={onClick} disabled={busy || running || !published} data-testid="bizdev-find-companies">
-        {running ? t('bizdev_agents.scout.running', 'Finding companies…') : t('bizdev_agents.scout.button', 'Find companies')}
-      </Button>
+      {published ? (
+        button
+      ) : (
+        <SimpleTooltip content={t('bizdev_agents.scout.needsPublished', 'Publish a strategy version first — the scout searches using the published brief')}>
+          <span tabIndex={0} className="inline-flex" data-testid="bizdev-find-companies-disabled-reason">
+            {button}
+          </span>
+        </SimpleTooltip>
+      )}
     </span>
   )
 }

@@ -1,11 +1,24 @@
 "use client"
 
 import * as React from 'react'
+import { Loader2 } from 'lucide-react'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { StatusBadge, type StatusBadgeVariant } from '@open-mercato/ui/primitives/status-badge'
 
 const BAND_VARIANTS: Record<string, StatusBadgeVariant> = { hot: 'error', warm: 'warning', nurture: 'neutral' }
 const FACT_VARIANTS: Record<string, StatusBadgeVariant> = { confirmed: 'success', likely: 'warning', rejected: 'neutral' }
+const RESEARCH_VARIANTS: Record<string, StatusBadgeVariant> = {
+  pending: 'neutral',
+  researching: 'info',
+  researched: 'success',
+  failed: 'error',
+}
+const RESEARCH_FALLBACKS: Record<string, string> = {
+  pending: 'Pending',
+  researching: 'Researching…',
+  researched: 'Researched',
+  failed: 'Failed',
+}
 const STATE_VARIANTS: Record<string, StatusBadgeVariant> = {
   active: 'info',
   awaiting_connection: 'warning',
@@ -20,6 +33,18 @@ export function BandChip({ band }: { band: string | null | undefined }) {
   return (
     <StatusBadge variant={BAND_VARIANTS[band] ?? 'neutral'} dot>
       {t(`prospects.band.${band}`, band)}
+    </StatusBadge>
+  )
+}
+
+export function ResearchStatusChip({ status }: { status: string | null | undefined }) {
+  const t = useT()
+  const value = status ?? 'pending'
+  const label = t(`prospects.companies.research.${value}`, RESEARCH_FALLBACKS[value] ?? value)
+  return (
+    <StatusBadge variant={RESEARCH_VARIANTS[value] ?? 'neutral'} dot={value !== 'researching'} className={value === 'researching' ? 'animate-pulse gap-1.5' : undefined}>
+      {value === 'researching' ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
+      <span data-testid={`prospects-research-status-${value}`}>{label}</span>
     </StatusBadge>
   )
 }

@@ -191,3 +191,9 @@ export const seedEvalsArgsSchema = z.object({
   tenantId: uuid(),
   organizationId: uuid(),
 })
+
+export const cockpitQuerySchema = z
+  .object({
+    strategyId: z.string().uuid().optional(),
+  })
+  .strict()

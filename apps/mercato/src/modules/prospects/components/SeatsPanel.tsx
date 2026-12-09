@@ -3,10 +3,11 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { z } from 'zod'
-import { Plus } from 'lucide-react'
+import { ArrowUpToLine, Plus } from 'lucide-react'
 import type { CrudField } from '@open-mercato/ui/backend/CrudForm'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { ErrorMessage, LoadingMessage } from '@open-mercato/ui/backend/detail'
+import { Avatar } from '@open-mercato/ui/primitives/avatar'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { EmptyState } from '@open-mercato/ui/primitives/empty-state'
 import { StatusBadge } from '@open-mercato/ui/primitives/status-badge'
@@ -23,6 +24,8 @@ type SeatsPanelProps = {
   strategyId: string
   canManage: boolean
   onChanged?: () => void
+  refreshSignal?: number
+  embedded?: boolean
 }
 
 type SeatValues = {
@@ -40,7 +43,7 @@ const optionalUrl = z
   .max(TEXT_LIMITS.profileUrl, 'prospects.errors.tooLong')
   .refine((value) => value === '' || /^https?:\/\/\S+$/i.test(value), 'prospects.errors.invalidUrl')
 
-export function SeatsPanel({ customerCompanyId, strategyId, canManage, onChanged }: SeatsPanelProps) {
+export function SeatsPanel({ customerCompanyId, strategyId, canManage, onChanged, refreshSignal = 0, embedded = false }: SeatsPanelProps) {
   const t = useT()
   const mutate = useProspectsMutation('prospects:seats')
   const [items, setItems] = React.useState<SeatItem[]>([])
@@ -49,10 +52,11 @@ export function SeatsPanel({ customerCompanyId, strategyId, canManage, onChanged
   const [reloadKey, setReloadKey] = React.useState(0)
   const [addOpen, setAddOpen] = React.useState(false)
   const [busyId, setBusyId] = React.useState<string | null>(null)
+  const loadedRef = React.useRef(false)
 
   React.useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    if (!loadedRef.current) setLoading(true)
     setError(null)
     fetchProspectsList<SeatItem>('/seats', { customerCompanyId, strategyId, pageSize: '10', sortField: 'rank', sortDir: 'asc' })
       .then((result) => {
@@ -62,12 +66,14 @@ export function SeatsPanel({ customerCompanyId, strategyId, canManage, onChanged
         if (!cancelled) setError(t('prospects.seats.loadError', 'Failed to load seats.'))
       })
       .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (cancelled) return
+        loadedRef.current = true
+        setLoading(false)
       })
     return () => {
       cancelled = true
     }
-  }, [customerCompanyId, reloadKey, strategyId, t])
+  }, [customerCompanyId, refreshSignal, reloadKey, strategyId, t])
 
   const refresh = React.useCallback(() => {
     setReloadKey((current) => current + 1)
@@ -160,46 +166,62 @@ export function SeatsPanel({ customerCompanyId, strategyId, canManage, onChanged
     [customerCompanyId, mutate, refresh, strategyId, t],
   )
 
+  const canAdd = canManage && freeRanks.length > 0
+  const addButton = canAdd ? (
+    <Button type="button" variant={embedded ? 'ghost' : 'outline'} size="sm" onClick={() => setAddOpen(true)}>
+      <Plus className="size-4" aria-hidden />
+      {t('prospects.seats.add', 'Add seat')}
+    </Button>
+  ) : null
+
   return (
     <div className="space-y-3" data-testid="prospects-seats-panel">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{t('prospects.seats.title', 'Seats')}</h3>
-        {canManage && freeRanks.length > 0 ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => setAddOpen(true)}>
-            <Plus className="size-4" aria-hidden />
-            {t('prospects.seats.add', 'Add seat')}
-          </Button>
-        ) : null}
-      </div>
+      {embedded ? null : (
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-medium">{t('prospects.seats.title', 'Seats')}</h3>
+          {addButton}
+        </div>
+      )}
       {loading ? <LoadingMessage label={t('prospects.seats.loading', 'Loading seats…')} /> : null}
       {!loading && error ? <ErrorMessage label={error} /> : null}
       {!loading && !error && items.length === 0 ? <EmptyState title={t('prospects.seats.empty', 'No seats yet')} /> : null}
       {!loading && !error && items.length > 0 ? (
-        <ol className="divide-y divide-border rounded-md border border-border">
-          {items.map((seat) => (
-            <li key={seat.id} className="flex flex-wrap items-start justify-between gap-3 p-3" data-testid={`prospects-seat-rank-${seat.rank}`}>
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium tabular-nums">#{seat.rank}</span>
-                  <StatusBadge variant={seat.role === 'champion' ? 'success' : 'neutral'}>
-                    {t(`prospects.seats.role.${seat.role}`, seat.role)}
-                  </StatusBadge>
-                  <Link className="font-medium underline" href={`/backend/customers/people-v2/${seat.customerPersonId}`}>
-                    {seat.personName ?? t('prospects.seats.unknownPerson', 'Unknown person')}
-                  </Link>
+        <ol className={embedded ? 'divide-y divide-border' : 'divide-y divide-border rounded-md border border-border'}>
+          {items.map((seat) => {
+            const champion = seat.role === 'champion'
+            const name = seat.personName ?? t('prospects.seats.unknownPerson', 'Unknown person')
+            return (
+              <li
+                key={seat.id}
+                className={embedded ? 'flex items-start gap-3 py-3 first:pt-0 last:pb-0' : 'flex items-start gap-3 p-3'}
+                data-testid={`prospects-seat-rank-${seat.rank}`}
+              >
+                <Avatar label={name} size="md" />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link className="font-medium hover:underline" href={`/backend/customers/people-v2/${seat.customerPersonId}`}>
+                      {name}
+                    </Link>
+                    <StatusBadge variant={champion ? 'success' : 'neutral'} dot={champion}>
+                      {t(`prospects.seats.role.${seat.role}`, seat.role)}
+                    </StatusBadge>
+                    <span className="text-xs tabular-nums text-muted-foreground">#{seat.rank}</span>
+                  </div>
+                  {seat.seatTitle ? <p className="text-sm text-muted-foreground">{seat.seatTitle}</p> : null}
+                  {seat.rationale ? <p className="line-clamp-3 text-sm text-muted-foreground" title={seat.rationale}>{seat.rationale}</p> : null}
                 </div>
-                <p className="text-sm">{seat.seatTitle}</p>
-                {seat.rationale ? <p className="text-sm text-muted-foreground">{seat.rationale}</p> : null}
-              </div>
-              {canManage && seat.rank > 1 ? (
-                <Button type="button" size="sm" variant="outline" disabled={busyId === seat.id} onClick={() => promote(seat)}>
-                  {t('prospects.seats.promote', 'Promote to champion')}
-                </Button>
-              ) : null}
-            </li>
-          ))}
+                {canManage && seat.rank > 1 ? (
+                  <Button type="button" size="sm" variant="outline" disabled={busyId === seat.id} onClick={() => promote(seat)}>
+                    <ArrowUpToLine className="size-4" aria-hidden />
+                    {t('prospects.seats.promote', 'Promote to champion')}
+                  </Button>
+                ) : null}
+              </li>
+            )
+          })}
         </ol>
       ) : null}
+      {embedded && addButton ? <div className="-ml-2.5">{addButton}</div> : null}
       <FormDialog<SeatValues>
         open={addOpen}
         testId="prospects-seat-dialog"

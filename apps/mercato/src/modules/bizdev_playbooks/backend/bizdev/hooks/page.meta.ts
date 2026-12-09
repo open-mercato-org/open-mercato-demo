@@ -5,7 +5,7 @@ export const metadata = {
   pageTitleKey: 'bizdev_playbooks.nav.hooks',
   pageGroup: 'BizDev',
   pageGroupKey: 'bizdev_playbooks.nav.group',
-  pageOrder: 110,
+  pageOrder: 130,
   icon: 'anchor',
   breadcrumb: [{ label: 'Hook library', labelKey: 'bizdev_playbooks.nav.hooks' }],
 }

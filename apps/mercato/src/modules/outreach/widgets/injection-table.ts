@@ -14,6 +14,10 @@ export const injectionTable: ModuleInjectionTable = {
     widgetId: 'outreach.injection.work-list-columns',
     priority: 40,
   },
+  'prospects.prospect:workspace': {
+    widgetId: 'outreach.injection.prospect-workspace',
+    priority: 50,
+  },
   'data-table:prospects.work-list:row-actions': {
     widgetId: 'outreach.injection.work-list-row-actions',
     priority: 40,

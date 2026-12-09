@@ -3,6 +3,7 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Archive, ArchiveRestore, ArrowLeft, FilePlus2, Rocket } from 'lucide-react'
 import { ErrorMessage, LoadingMessage, RecordNotFoundState } from '@open-mercato/ui/backend/detail'
 import { fetchCrudList } from '@open-mercato/ui/backend/utils/crud'
 import { apiCallOrThrow, withScopedApiRequestHeaders } from '@open-mercato/ui/backend/utils/apiCall'
@@ -198,81 +199,122 @@ export function StrategyDetail({ id }: { id: string }) {
   const publishButton = draft && permissions.canPublishStrategies ? (
     <Button
       type="button"
-      variant="outline"
       onClick={() => setPublishOpen(true)}
       disabled={busy !== null}
       data-testid="bizdev-open-publish"
     >
-      {t('bizdev_playbooks.publish.open', 'Publish…')}
+      <Rocket className="size-4" aria-hidden />
+      {t('bizdev_playbooks.publish.openVersion', 'Publish v{number}…', { number: draft.versionNumber })}
     </Button>
   ) : null
 
   return (
     <div className="space-y-6" data-testid="bizdev-strategy-detail">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <Link href={LIST_HREF} className="text-sm text-muted-foreground hover:underline">
-            {t('bizdev_playbooks.strategies.backToList', 'Back to strategies')}
-          </Link>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold">{strategy.name}</h1>
-            <StrategyStatusBadge status={strategy.status} />
-          </div>
-          {strategy.description ? <p className="max-w-3xl text-sm text-muted-foreground">{strategy.description}</p> : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <InjectionSpot spotId={extensionPoints.hosts.strategyDetailActions.spotId} context={injectionContext} data={strategy} />
-          {permissions.canManageStrategies && !draft ? (
-            <Button type="button" onClick={handleCreateDraft} disabled={busy !== null} data-testid="bizdev-new-draft">
-              {busy === 'draft'
-                ? t('bizdev_playbooks.version.creatingDraft', 'Creating draft…')
-                : t('bizdev_playbooks.version.newDraft', 'New draft version')}
-            </Button>
-          ) : null}
-          {permissions.canManageStrategies ? (
-            <Button type="button" variant="outline" onClick={() => handleArchive(strategy)} disabled={busy !== null}>
-              {strategy.status === 'archived'
-                ? t('bizdev_playbooks.strategies.actions.restore', 'Restore')
-                : t('bizdev_playbooks.strategies.actions.archive', 'Archive')}
-            </Button>
-          ) : null}
-        </div>
-      </div>
+      <Link href={LIST_HREF} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline">
+        <ArrowLeft className="size-4" aria-hidden />
+        {t('bizdev_playbooks.strategies.backToList', 'Back to strategies')}
+      </Link>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm font-medium">{t('bizdev_playbooks.version.selector', 'Version')}</span>
-        <Select value={selected?.id ?? ''} onValueChange={(value) => setSelectedId(value)}>
-          <SelectTrigger className="w-64" data-testid="bizdev-version-selector" aria-label={t('bizdev_playbooks.version.selector', 'Version')}>
-            <SelectValue placeholder={t('bizdev_playbooks.version.none', 'No versions')} />
-          </SelectTrigger>
-          <SelectContent>
-            {versions.map((version) => (
-              <SelectItem key={version.id} value={version.id} data-testid={`bizdev-version-option-${version.versionNumber}`}>
-                {t('bizdev_playbooks.version.optionLabel', 'v{number} · {status}', {
-                  number: version.versionNumber,
-                  status: t(`bizdev_playbooks.versionStatus.${version.status}`, version.status),
-                })}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {selected ? <VersionStatusBadge status={selected.status} /> : null}
-        {!canEditSelected ? publishButton : null}
-      </div>
+      <section className="rounded-xl border border-border bg-card p-5" data-testid="bizdev-strategy-hero">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl font-semibold">{strategy.name}</h1>
+              <StrategyStatusBadge status={strategy.status} />
+            </div>
+            {strategy.description ? <p className="max-w-3xl text-sm text-muted-foreground">{strategy.description}</p> : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <InjectionSpot spotId={extensionPoints.hosts.strategyDetailActions.spotId} context={injectionContext} data={strategy} />
+            {permissions.canManageStrategies && !draft ? (
+              <Button type="button" variant={published ? 'outline' : 'default'} onClick={handleCreateDraft} disabled={busy !== null} data-testid="bizdev-new-draft">
+                <FilePlus2 className="size-4" aria-hidden />
+                {busy === 'draft'
+                  ? t('bizdev_playbooks.version.creatingDraft', 'Creating draft…')
+                  : t('bizdev_playbooks.version.newDraft', 'New draft version')}
+              </Button>
+            ) : null}
+            {permissions.canManageStrategies ? (
+              <Button type="button" variant="outline" onClick={() => handleArchive(strategy)} disabled={busy !== null}>
+                {strategy.status === 'archived'
+                  ? <ArchiveRestore className="size-4" aria-hidden />
+                  : <Archive className="size-4" aria-hidden />}
+                {strategy.status === 'archived'
+                  ? t('bizdev_playbooks.strategies.actions.restore', 'Restore')
+                  : t('bizdev_playbooks.strategies.actions.archive', 'Archive')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-4 border-t border-border pt-4" data-testid="bizdev-version-bar">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm font-medium">{t('bizdev_playbooks.version.selector', 'Version')}</span>
+            <Select value={selected?.id ?? ''} onValueChange={(value) => setSelectedId(value)}>
+              <SelectTrigger className="w-56" data-testid="bizdev-version-selector" aria-label={t('bizdev_playbooks.version.selector', 'Version')}>
+                <SelectValue placeholder={t('bizdev_playbooks.version.none', 'No versions')} />
+              </SelectTrigger>
+              <SelectContent>
+                {versions.map((version) => (
+                  <SelectItem key={version.id} value={version.id} data-testid={`bizdev-version-option-${version.versionNumber}`}>
+                    {t('bizdev_playbooks.version.optionLabel', 'v{number} · {status}', {
+                      number: version.versionNumber,
+                      status: t(`bizdev_playbooks.versionStatus.${version.status}`, version.status),
+                    })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {selected ? <VersionStatusBadge status={selected.status} /> : null}
+          </div>
+          <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+            <div className="flex items-center gap-2">
+              <dt className="text-muted-foreground">{t('bizdev_playbooks.version.liveLabel', 'Live')}</dt>
+              <dd className="font-medium" data-testid="bizdev-live-version">
+                {published
+                  ? t('bizdev_playbooks.version.label', 'v{number}', { number: published.versionNumber })
+                  : t('bizdev_playbooks.strategies.noPublishedVersion', 'Not published')}
+                {published?.publishedAt ? (
+                  <span className="ml-2 font-normal text-muted-foreground">
+                    {t('bizdev_playbooks.version.since', 'since {date}', { date: new Date(published.publishedAt).toLocaleDateString() })}
+                  </span>
+                ) : null}
+              </dd>
+            </div>
+            <div className="flex items-center gap-2">
+              <dt className="text-muted-foreground">{t('bizdev_playbooks.version.draftLabel', 'Draft')}</dt>
+              <dd className="font-medium">
+                {draft
+                  ? t('bizdev_playbooks.version.label', 'v{number}', { number: draft.versionNumber })
+                  : t('bizdev_playbooks.version.noDraft', 'None')}
+                {draft?.updatedAt ? (
+                  <span className="ml-2 font-normal text-muted-foreground">
+                    {t('bizdev_playbooks.version.editedOn', 'edited {date}', { date: new Date(draft.updatedAt).toLocaleDateString() })}
+                  </span>
+                ) : null}
+              </dd>
+            </div>
+          </dl>
+          {publishButton ? <div className="ml-auto">{publishButton}</div> : null}
+        </div>
+      </section>
+
+      <InjectionSpot spotId={extensionPoints.hosts.strategyDetailActivity.spotId} context={injectionContext} data={strategy} />
 
       {selected ? (
         canEditSelected ? (
           <VersionDraftForm
             version={selected}
             title={t('bizdev_playbooks.version.draftTitle', 'Draft v{number}', { number: selected.versionNumber })}
-            extraActions={publishButton}
             onSaved={() => void reload()}
           />
         ) : (
-          <VersionReadOnly version={selected} />
+          <section className="rounded-xl border border-border bg-card p-5">
+            <VersionReadOnly version={selected} />
+          </section>
         )
       ) : (
-        <p className="text-sm text-muted-foreground">{t('bizdev_playbooks.version.none', 'No versions')}</p>
+        <p className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground">{t('bizdev_playbooks.version.none', 'No versions')}</p>
       )}
 
       {draft ? (

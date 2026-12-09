@@ -44,6 +44,21 @@ import { createLogger } from '@open-mercato/shared/lib/logger'
 
 const logger = createLogger('agent_orchestrator').child({ component: 'native-agent-runner' })
 
+const AGENT_ACTION_LABEL_MAX_LENGTH = 120
+
+/**
+ * Short human label for one tool call in a `workflows.agent.action` echo: the
+ * search query or fetched URL. Only one string field is read, so tool argument
+ * objects never travel over the SSE bridge (4KB frame cap).
+ */
+export function deriveAgentActionLabel(args: unknown): string | null {
+  if (!args || typeof args !== 'object') return null
+  const record = args as Record<string, unknown>
+  const candidate = record.query ?? record.url ?? record.q
+  if (typeof candidate !== 'string' || candidate.length === 0) return null
+  return candidate.length > AGENT_ACTION_LABEL_MAX_LENGTH ? `${candidate.slice(0, AGENT_ACTION_LABEL_MAX_LENGTH - 1)}…` : candidate
+}
+
 /**
  * Default token budget for a TDCR context assembly when the caller does not pass
  * one (Phase 1 — the INVOKE_AGENT node config wires a per-capability budget in a
@@ -278,9 +293,10 @@ export class NativeAgentRunner {
       const bus = eventBus
       let stepIndex = 0
       return async (event: unknown): Promise<void> => {
-        const raw = event as { toolCalls?: Array<{ toolName?: string }>; finishReason?: string }
+        const raw = event as { toolCalls?: Array<{ toolName?: string; args?: unknown; input?: unknown }>; finishReason?: string }
         const toolCalls = raw.toolCalls ?? []
         const toolNames = toolCalls.map((call) => call.toolName).filter((name): name is string => !!name)
+        const labels = toolCalls.map((call) => deriveAgentActionLabel(call.args ?? call.input))
         const index = stepIndex
         stepIndex += 1
         try {
@@ -293,6 +309,7 @@ export class NativeAgentRunner {
             agentId,
             kind: toolNames.length > 0 ? 'tool_call' : 'step_finish',
             ...(toolNames.length > 0 ? { name: toolNames.join(', ') } : {}),
+            ...(toolCalls.length > 0 ? { tools: toolNames, labels } : {}),
             stepIndex: index,
             toolCallCount: toolCalls.length,
             finishReason: raw.finishReason ?? null,

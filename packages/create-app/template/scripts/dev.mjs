@@ -1543,7 +1543,6 @@ async function startDevRuntimeGateway() {
     recordBrowserReport: (report) => {
       devRuntime.recordSignal({
         source: 'browser',
-        severity: 'error',
         message: report.message,
         digest: report.digest,
         path: report.path,

@@ -196,7 +196,7 @@ export const enabledModules: ModuleEntry[] = [
     },
   },
   { id: 'ratelimit_probe', from: '@app' },
-  { id: 'bizdev_playbooks', from: '@app' },
+  { id: 'bizdev_playbooks', from: '@app', overrides: { nav: { groupOrder: ['bizdev_playbooks.nav.group'] } } },
   { id: 'delivery_projects', from: '@app' },
   { id: 'prospects', from: '@app' },
   { id: 'outreach', from: '@app' },

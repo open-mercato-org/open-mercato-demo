@@ -4,6 +4,7 @@ import * as React from 'react'
 import { Check, CircleDashed, Loader2, OctagonX } from 'lucide-react'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { cn } from '@open-mercato/shared/lib/utils'
+import { StepIndicator, type StepIndicatorStatus } from '@open-mercato/ui/primitives/step-indicator'
 import { ActorBadge } from './ActorBadge'
 import type { StepperStep } from './pipelineModel'
 
@@ -25,8 +26,33 @@ function StepIcon({ state }: { state: StepperStep['state'] }) {
   return <CircleDashed className="h-4 w-4 text-muted-foreground" aria-hidden />
 }
 
-export function PipelineStepper({ steps }: { steps: StepperStep[] }) {
+const INDICATOR_STATUS: Record<StepperStep['state'], StepIndicatorStatus> = {
+  done: 'complete',
+  current: 'current',
+  blocked: 'error',
+  pending: 'pending',
+}
+
+export function PipelineStepperCompact({ steps }: { steps: StepperStep[] }) {
   const t = useT()
+  return (
+    <div className="overflow-x-auto" data-testid="bizdev-pipeline-stepper-compact">
+      <StepIndicator
+        size="sm"
+        showNumbers
+        steps={steps.map((step) => ({
+          id: step.key,
+          label: t(`bizdev_agents.stepper.steps.${step.key}`, STEP_FALLBACKS[step.key] ?? step.key),
+          status: INDICATOR_STATUS[step.state],
+        }))}
+      />
+    </div>
+  )
+}
+
+export function PipelineStepper({ steps, compact = false }: { steps: StepperStep[]; compact?: boolean }) {
+  const t = useT()
+  if (compact) return <PipelineStepperCompact steps={steps} />
   return (
     <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="bizdev-pipeline-stepper">
       {steps.map((step, index) => (

@@ -4,6 +4,8 @@ import {
   resolveBand,
   scoreProspect,
   seatTitleMatches,
+  industryMatches,
+  resolveCountryCode,
   type ScoreInput,
   type ScoringVersion,
 } from '../lib/scorer'
@@ -100,6 +102,43 @@ describe('prospect scorer — fit', () => {
   it('matches seat titles on whole words only', () => {
     expect(seatTitleMatches('Group COO', 'COO')).toBe(true)
     expect(seatTitleMatches('Cooperation lead', 'COO')).toBe(false)
+  })
+
+  it('matches seat titles that combine remits or spell out the abbreviation', () => {
+    expect(seatTitleMatches('Head of Strategy & Operations', 'Head of Operations')).toBe(true)
+    expect(seatTitleMatches('Head of Operations and Strategy', 'Head of Operations')).toBe(true)
+    expect(seatTitleMatches('Chief Operating Officer', 'COO')).toBe(true)
+    expect(seatTitleMatches('Chief Technology Officer (CTO)', 'CTO')).toBe(true)
+    expect(seatTitleMatches('Head of Ops', 'Head of Operations')).toBe(true)
+    expect(seatTitleMatches('Head of Operations', 'COO')).toBe(false)
+    expect(seatTitleMatches('Head of Sales', 'Head of Operations')).toBe(false)
+    expect(seatTitleMatches('Operations Manager', 'Head of Operations')).toBe(false)
+  })
+
+  it('reads a country code from free-text research facts', () => {
+    expect(resolveCountryCode('DE')).toBe('DE')
+    expect(resolveCountryCode('Germany; the company is based in Sehnde.')).toBe('DE')
+    expect(resolveCountryCode('Headquartered in Vienna, Austria')).toBe('AT')
+    expect(resolveCountryCode('Schweiz')).toBe('CH')
+    expect(resolveCountryCode('Poland (Poznań)')).toBe('PL')
+    expect(resolveCountryCode('United Kingdom')).toBe('GB')
+    expect(resolveCountryCode('Atlantis')).toBe('ATLANTIS')
+    expect(resolveCountryCode(null)).toBeNull()
+    const result = scoreProspect(input({ company: { industry: 'logistics', headcount: 640, country: 'Germany; based in Sehnde' } }))
+    expect(result.breakdown.fit.find((entry) => entry.key === 'hq_country')?.status).toBe('match')
+  })
+
+  it('matches an industry mentioned inside a longer description', () => {
+    expect(industryMatches('Food logistics and road freight transport', 'logistics')).toBe(true)
+    expect(industryMatches('International freight forwarder', 'freight forwarding')).toBe(true)
+    expect(industryMatches('Third-party logistics (3PL)', '3pl')).toBe(true)
+    expect(industryMatches('Contract logistics provider', '3pl')).toBe(false)
+    expect(industryMatches('Retail banking', 'logistics')).toBe(false)
+    const result = scoreProspect(
+      input({ company: { industry: 'Food logistics and road freight transport', headcount: 450, country: 'DE' }, seatTitle: 'Head of Strategy & Operations' }),
+    )
+    expect(result.breakdown.fit.find((entry) => entry.key === 'industry')?.status).toBe('match')
+    expect(result.breakdown.fit.find((entry) => entry.key === 'seat')?.points).toBeGreaterThan(0)
   })
 })
 

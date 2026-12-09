@@ -35,6 +35,7 @@ import { seatRoleForRank } from '../lib/rules'
 import { ensureProspectRow } from './prospects'
 import {
   actorUserId,
+  onBehalfOfUserId,
   enforceProspectsOptimisticLock,
   forkEm,
   invalidateProspectsCache,
@@ -172,7 +173,10 @@ async function resolveDefaultOwner(
   if (manager) return manager
   const actor = actorUserId(ctx)
   if (actor && !(await isAgentPrincipal(em, scope, actor))) return actor
-  return profileCreatedBy
+  const principal = onBehalfOfUserId(ctx)
+  if (principal && !(await isAgentPrincipal(em, scope, principal))) return principal
+  if (profileCreatedBy && !(await isAgentPrincipal(em, scope, profileCreatedBy))) return profileCreatedBy
+  return null
 }
 
 async function swapRanks(em: EntityManager, first: ProspectSeat, second: ProspectSeat, label: string): Promise<void> {

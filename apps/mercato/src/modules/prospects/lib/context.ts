@@ -2,7 +2,7 @@ import type { EntityManager } from '@mikro-orm/postgresql'
 import type { Prospect } from '../data/entities'
 import type { WarmthLevel } from '../data/constants'
 import type { MatchContextBase } from '../../bizdev_playbooks/data/validators'
-import { ageInDays, deriveWarmthLevel } from './scorer'
+import { ageInDays, deriveWarmthLevel, industryMatches, seatTitleMatches } from './scorer'
 import { isTriggerFactKey } from './rules'
 import {
   loadConnectionsForPeople,
@@ -22,6 +22,26 @@ export type ProspectMatchContextResult = {
 
 const MATCH_FACT_VALUE_MAX = 2000
 const MATCH_FACT_KEY_MAX = 200
+
+const CANONICAL_INDUSTRIES = ['3pl', 'freight forwarding', 'logistics'] as const
+const CANONICAL_SEATS = ['COO', 'CTO', 'CEO', 'CFO', 'Head of Operations', 'Head of Logistics', 'Head of IT'] as const
+
+export function canonicalIndustry(value: string | null): string | null {
+  if (!value || !value.trim()) return value
+  return CANONICAL_INDUSTRIES.find((industry) => industryMatches(value, industry)) ?? value
+}
+
+const SEAT_SYNONYMS: Record<string, readonly string[]> = {
+  'Head of Operations': ['Operations Manager', 'Operations Director', 'Director of Operations', 'VP Operations', 'Betriebsleiter', 'Leiter Operations'],
+}
+
+export function canonicalSeat(value: string | null): string | null {
+  if (!value || !value.trim()) return value
+  const direct = CANONICAL_SEATS.find((seat) => seatTitleMatches(value, seat))
+  if (direct) return direct
+  const synonym = Object.entries(SEAT_SYNONYMS).find(([, phrases]) => phrases.some((phrase) => seatTitleMatches(value, phrase)))
+  return synonym ? synonym[0] : value
+}
 
 export function effectiveWarmthLevel(prospect: Prospect, ownerStrength: Parameters<typeof deriveWarmthLevel>[0]): WarmthLevel {
   return prospect.warmthLevel ?? deriveWarmthLevel(ownerStrength)
@@ -47,7 +67,7 @@ export function buildMatchContext(
   return {
     context: {
       company: {
-        industry: data.resolvedCompany.industry,
+        industry: canonicalIndustry(data.resolvedCompany.industry),
         headcount: data.resolvedCompany.headcount,
         country: data.resolvedCompany.country,
         isCustomer: data.company?.isCustomer ?? false,
@@ -55,7 +75,7 @@ export function buildMatchContext(
       facts,
       triggers,
       person: {
-        seat: data.seatTitle ?? data.person?.jobTitle ?? null,
+        seat: canonicalSeat(data.seatTitle ?? data.person?.jobTitle ?? null),
         seniority: data.person?.seniority ?? null,
         warmthLevel,
       },

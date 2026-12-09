@@ -4,7 +4,7 @@ import { Prospect, ProspectCompanyFact, ProspectSeat, ProspectTeamConnection } f
 import { WELL_KNOWN_FACT_KEYS, type ConnectionStrength } from '../data/constants'
 import { loadCrmCompanies, loadCrmPeople, type CrmCompany, type CrmPerson, type CrmScope } from './crm'
 import { isTriggerFactKey, parseHeadcount } from './rules'
-import type { ScoringConnection, ScoringTriggerFact } from './scorer'
+import { resolveCountryCode, type ScoringConnection, type ScoringTriggerFact } from './scorer'
 
 export type ConfirmedFact = {
   id: string
@@ -44,7 +44,7 @@ export function resolveCompanyAttributes(
   const headcount =
     parseHeadcount(byKey.get(WELL_KNOWN_FACT_KEYS.headcount)?.value ?? null) ?? company?.headcount ?? null
   const country = byKey.get(WELL_KNOWN_FACT_KEYS.hqCountry)?.value ?? null
-  return { industry, headcount, country: country ? country.trim().toUpperCase() : null }
+  return { industry, headcount, country: resolveCountryCode(country) }
 }
 
 export async function loadConfirmedFacts(

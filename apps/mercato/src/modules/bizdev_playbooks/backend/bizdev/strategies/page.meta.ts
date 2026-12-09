@@ -5,7 +5,7 @@ export const metadata = {
   pageTitleKey: 'bizdev_playbooks.nav.strategies',
   pageGroup: 'BizDev',
   pageGroupKey: 'bizdev_playbooks.nav.group',
-  pageOrder: 100,
+  pageOrder: 120,
   icon: 'target',
   breadcrumb: [{ label: 'Strategies', labelKey: 'bizdev_playbooks.nav.strategies' }],
 }

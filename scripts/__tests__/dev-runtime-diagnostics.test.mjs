@@ -225,3 +225,14 @@ test('sink returns no reports when the file does not exist', () => {
     assert.deepEqual(sink.drain(), [])
   })
 })
+
+test('a dev profiler negative timestamp from the browser is a warning, other browser errors stay errors', () => {
+  const store = createRuntimeStateStore()
+  store.markReady()
+  const benign = { message: "Uncaught TypeError: Failed to execute 'measure' on 'Performance': 'BackendCatchAll' cannot have a negative time stamp.", path: '/backend/x' }
+  const status = store.recordSignal(browserReportToSignal(benign, store.getGeneration()))
+  assert.equal(status.health, 'ready')
+  assert.equal(status.incidents[0].code, 'dev_performance_measure')
+  const real = { message: 'Uncaught TypeError: cannot read properties of undefined', path: '/backend/x' }
+  assert.equal(store.recordSignal(browserReportToSignal(real, store.getGeneration())).health, 'degraded')
+})

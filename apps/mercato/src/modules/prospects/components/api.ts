@@ -42,6 +42,13 @@ export async function loadTeam(): Promise<TeamMember[]> {
   return call.ok && Array.isArray(call.result?.items) ? call.result.items : []
 }
 
+export async function loadUserLabels(ids: string[]): Promise<TeamMember[]> {
+  const unique = Array.from(new Set(ids.filter((id) => id.length > 0))).slice(0, 100)
+  if (unique.length === 0) return []
+  const call = await apiCall<{ items?: TeamMember[] }>(`${PROSPECTS_API}/team?ids=${encodeURIComponent(unique.join(','))}`)
+  return call.ok && Array.isArray(call.result?.items) ? call.result.items : []
+}
+
 export function readFileAsText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()

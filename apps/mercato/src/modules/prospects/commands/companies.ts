@@ -3,11 +3,13 @@ import { registerCommand, type CommandBus, type CommandHandler, type CommandRunt
 import { emitCrudSideEffects, emitCrudUndoSideEffects } from '@open-mercato/shared/lib/commands/helpers'
 import { withAtomicFlush } from '@open-mercato/shared/lib/commands/flush'
 import { extractUndoPayload, type UndoPayload } from '@open-mercato/shared/lib/commands/undo'
+import { z } from 'zod'
 import { CrudHttpError } from '@open-mercato/shared/lib/crud/errors'
 import type { DataEngine } from '@open-mercato/shared/lib/data/engine'
 import { findOneWithDecryption, findWithDecryption } from '@open-mercato/shared/lib/encryption/find'
 import { resolveTranslations } from '@open-mercato/shared/lib/i18n/server'
 import { Prospect, ProspectCompanyProfile, ProspectSeat } from '../data/entities'
+import { RESEARCH_STATUSES } from '../data/constants'
 import {
   PROSPECT_COMPANY_PROFILE_ENTITY_ID,
   PROSPECT_COMPANY_PROFILE_RESOURCE_KIND,
@@ -32,8 +34,10 @@ import {
   type CompanyMatchIndex,
 } from '../lib/crm'
 import { normalizeDomain } from '../lib/rules'
+import { isAgentPrincipal } from '../lib/principal'
 import {
   actorUserId,
+  onBehalfOfUserId,
   forkEm,
   invalidateProspectsCache,
   loadProfile,
@@ -181,7 +185,7 @@ export async function addCompanyToStrategy(
         websiteUrl: details.websiteUrl ?? null,
         industry: details.industry ?? null,
         headcount: details.headcount ?? null,
-        ownerUserId: actor,
+        ownerUserId: (await isAgentPrincipal(em, scope, actor)) ? onBehalfOfUserId(ctx) : actor,
         source: `bizdev:${source}`,
       })
       companyCreated = true
@@ -416,5 +420,72 @@ const removeCompanyCommand: CommandHandler<CompanyRemoveInput, { profileId: stri
   },
 }
 
+const researchStatusSetSchema = z.object({
+  tenantId: z.string().uuid().optional(),
+  organizationId: z.string().uuid().optional(),
+  customerCompanyId: z.string().uuid(),
+  status: z.enum(RESEARCH_STATUSES),
+})
+
+type ResearchStatusSetInput = z.infer<typeof researchStatusSetSchema>
+
+const setResearchStatusCommand: CommandHandler<ResearchStatusSetInput, { updated: number }> = {
+  id: 'prospects.company.research_status.set',
+  isUndoable: false,
+  async execute(rawInput, ctx) {
+    const input = parseCommandInput(researchStatusSetSchema, rawInput)
+    const scope = resolveScope(ctx, rawInput)
+    const em = forkEm(ctx)
+    const profiles = await findWithDecryption(
+      em,
+      ProspectCompanyProfile,
+      {
+        customerCompanyId: input.customerCompanyId,
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        deletedAt: null,
+      } as FilterQuery<ProspectCompanyProfile>,
+      {},
+      scope,
+    )
+    const changed = profiles.filter((profile) => profile.researchStatus !== input.status)
+    if (changed.length === 0) return { updated: 0 }
+    const now = new Date()
+    await withAtomicFlush(
+      em,
+      [
+        () => {
+          for (const profile of changed) {
+            profile.researchStatus = input.status
+            if (input.status === 'researched') profile.lastResearchedAt = now
+          }
+        },
+      ],
+      { transaction: true, label: 'prospects.company.research_status.set' },
+    )
+    for (const profile of changed) {
+      await invalidateProspectsCache(
+        ctx,
+        PROSPECT_COMPANY_PROFILE_RESOURCE_KIND,
+        { id: profile.id, tenantId: scope.tenantId, organizationId: scope.organizationId },
+        'prospects.company.research_status',
+      )
+      await emitProspectsEvent(
+        'prospects.company_profile.research_status_changed',
+        {
+          id: profile.id,
+          customerCompanyId: input.customerCompanyId,
+          status: input.status,
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+        },
+        { tenantId: scope.tenantId, organizationId: scope.organizationId },
+      )
+    }
+    return { updated: changed.length }
+  },
+}
+
 registerCommand(addCompanyCommand)
+registerCommand(setResearchStatusCommand)
 registerCommand(removeCompanyCommand)

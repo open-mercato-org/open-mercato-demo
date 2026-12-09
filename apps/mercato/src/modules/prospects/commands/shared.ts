@@ -67,6 +67,11 @@ export function actorUserId(ctx: CommandRuntimeContext): string | null {
   return typeof sub === 'string' && UUID_PATTERN.test(sub) ? sub : null
 }
 
+export function onBehalfOfUserId(ctx: CommandRuntimeContext): string | null {
+  const value = ctx.runAs?.onBehalfOfUserId
+  return typeof value === 'string' && UUID_PATTERN.test(value) ? value : null
+}
+
 export function forkEm(ctx: CommandRuntimeContext): EntityManager {
   return (ctx.container.resolve('em') as EntityManager).fork()
 }

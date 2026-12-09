@@ -181,6 +181,7 @@ export type SerializedPipelineRun = {
   lastStep: string
   status: PipelineStatus
   processInstanceId: string | null
+  workflowInstanceId: string | null
   agentRunId: string | null
   agentId: string | null
   onBehalfOfUserId: string | null
@@ -209,6 +210,7 @@ export function serializePipelineRun(row: BizdevPipelineRun): SerializedPipeline
     lastStep: row.lastStep,
     status: row.status,
     processInstanceId: row.processInstanceId ?? null,
+    workflowInstanceId: row.workflowInstanceId ?? null,
     agentRunId: row.agentRunId ?? null,
     agentId: row.agentId ?? null,
     onBehalfOfUserId: row.onBehalfOfUserId ?? null,

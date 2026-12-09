@@ -110,7 +110,6 @@ export function validateBrowserReport(input, options = {}) {
 export function browserReportToSignal(report, generation) {
   return {
     source: 'browser',
-    severity: 'error',
     generation,
     message: report.message,
     digest: report.digest,

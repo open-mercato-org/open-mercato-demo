@@ -29,6 +29,7 @@ export const pipelineRunSchema = z.object({
   lastStep: z.string(),
   status: z.string(),
   processInstanceId: z.string().uuid().nullable(),
+  workflowInstanceId: z.string().uuid().nullable(),
   agentRunId: z.string().nullable(),
   agentId: z.string().nullable(),
   onBehalfOfUserId: z.string().uuid().nullable(),

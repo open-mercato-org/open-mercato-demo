@@ -53,43 +53,70 @@ function TemplateItemsEditor({ value, setValue, error }: CrudCustomFieldRenderPr
     setValue([...items, { title: '', offsetDays: lastOffset + 7, sequence: items.length + 1 }])
   }
   return (
-    <div className="space-y-2" data-testid="template-items-editor">
-      {items.map((item, index) => (
-        <div key={index} className="flex flex-wrap items-center gap-2">
-          <span className="w-6 text-xs text-muted-foreground">{index + 1}.</span>
-          <Input
-            className="min-w-0 flex-1"
-            value={item.title}
-            maxLength={NAME_MAX_LENGTH}
-            aria-label={t('delivery_projects.templates.fields.itemTitle', 'Milestone title')}
-            placeholder={t('delivery_projects.templates.fields.itemTitle', 'Milestone title')}
-            onChange={(event) => update(index, { title: event.target.value })}
-          />
-          <Input
-            className="w-28"
-            type="number"
-            min={0}
-            max={OFFSET_DAYS_MAX}
-            value={String(item.offsetDays)}
-            aria-label={t('delivery_projects.templates.fields.itemOffset', 'Days after start')}
-            onChange={(event) => update(index, { offsetDays: Number(event.target.value) || 0 })}
-          />
-          <span className="text-xs text-muted-foreground">{t('delivery_projects.templates.fields.daysSuffix', 'days')}</span>
-          <IconButton
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={t('delivery_projects.templates.actions.removeItem', 'Remove milestone')}
-            onClick={() => remove(index)}
-          >
-            <Trash2 className="size-4" aria-hidden />
-          </IconButton>
+    <div className="space-y-3" data-testid="template-items-editor">
+      {items.length > 0 ? (
+        <div className="flex items-center gap-3 pr-12 text-xs font-medium text-muted-foreground" aria-hidden>
+          <span className="w-9 shrink-0" />
+          <span className="flex-1">{t('delivery_projects.templates.fields.itemTitle', 'Milestone title')}</span>
+          <span className="w-36 shrink-0">{t('delivery_projects.templates.fields.itemOffset', 'Days after start')}</span>
         </div>
-      ))}
-      <Button type="button" size="sm" variant="outline" disabled={items.length >= TEMPLATE_ITEMS_MAX} onClick={add}>
-        <Plus className="size-4" aria-hidden />
-        {t('delivery_projects.templates.actions.addItem', 'Add milestone')}
-      </Button>
+      ) : null}
+      <ol className="space-y-0">
+        {items.map((item, index) => {
+          const last = index === items.length - 1
+          return (
+            <li key={index} className="group/row relative flex gap-3">
+              <div className="relative flex flex-col items-center">
+                <span className="mt-1.5 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground">
+                  {index + 1}
+                </span>
+                {last ? null : <span className="w-px flex-1 bg-border" aria-hidden />}
+              </div>
+              <div className="mb-2 flex min-w-0 flex-1 flex-wrap items-center gap-3 rounded-lg px-1 py-1 transition-colors group-hover/row:bg-muted/60">
+                <Input
+                  className="min-w-0 flex-1"
+                  value={item.title}
+                  maxLength={NAME_MAX_LENGTH}
+                  aria-label={t('delivery_projects.templates.fields.itemTitle', 'Milestone title')}
+                  placeholder={t('delivery_projects.templates.fields.itemTitle', 'Milestone title')}
+                  onChange={(event) => update(index, { title: event.target.value })}
+                />
+                <div className="flex w-36 shrink-0 items-center gap-2">
+                  <span className="shrink-0 text-sm text-muted-foreground">{t('delivery_projects.templates.fields.dayPrefix', 'Day +')}</span>
+                  <Input
+                    className="w-20"
+                    type="number"
+                    min={0}
+                    max={OFFSET_DAYS_MAX}
+                    value={String(item.offsetDays)}
+                    aria-label={t('delivery_projects.templates.fields.itemOffset', 'Days after start')}
+                    onChange={(event) => update(index, { offsetDays: Number(event.target.value) || 0 })}
+                  />
+                </div>
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="opacity-0 transition-opacity focus-visible:opacity-100 group-hover/row:opacity-100"
+                  aria-label={t('delivery_projects.templates.actions.removeItem', 'Remove milestone')}
+                  onClick={() => remove(index)}
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </IconButton>
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" size="sm" variant="outline" disabled={items.length >= TEMPLATE_ITEMS_MAX} onClick={add}>
+          <Plus className="size-4" aria-hidden />
+          {t('delivery_projects.templates.actions.addItem', 'Add milestone')}
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          {t('delivery_projects.templates.fields.itemsCount', '{count} of {max} milestones', { count: items.length, max: TEMPLATE_ITEMS_MAX })}
+        </span>
+      </div>
       {error ? <p className="text-xs text-status-error-text">{error}</p> : null}
     </div>
   )

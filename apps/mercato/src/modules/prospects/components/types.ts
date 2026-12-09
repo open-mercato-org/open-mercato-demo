@@ -103,6 +103,7 @@ export type ProspectItem = {
   outreachState: string
   scoredAt: string | null
   updatedAt: string | null
+  _outreach?: unknown
 }
 
 export type ProfileItem = {

@@ -37,7 +37,14 @@ function buildColumns(t: Translate): ColumnDef<StrategyListItem>[] {
       accessorKey: 'name',
       header: t('bizdev_playbooks.strategies.columns.name', 'Strategy'),
       meta: { priority: 1, truncate: true, maxWidth: '24rem' },
-      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+      cell: ({ row }) => (
+        <div className="min-w-0">
+          <div className="truncate font-medium">{row.original.name}</div>
+          {row.original.description ? (
+            <div className="truncate text-xs text-muted-foreground">{row.original.description}</div>
+          ) : null}
+        </div>
+      ),
     },
     {
       id: 'currentVersion',

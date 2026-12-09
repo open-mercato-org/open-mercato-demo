@@ -4,7 +4,7 @@ export const metadata = {
   pageTitle: 'Target company',
   pageTitleKey: 'prospects.companyDetail.title',
   pageGroup: 'BizDev',
-  pageGroupKey: 'prospects.nav.group',
+  pageGroupKey: 'bizdev_playbooks.nav.group',
   navHidden: true,
   breadcrumb: [
     { label: 'Target companies', labelKey: 'prospects.nav.companies', href: '/backend/prospects/companies' },

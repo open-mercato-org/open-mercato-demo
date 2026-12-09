@@ -4,8 +4,8 @@ export const metadata = {
   pageTitle: 'Work list',
   pageTitleKey: 'prospects.nav.workList',
   pageGroup: 'BizDev',
-  pageGroupKey: 'prospects.nav.group',
-  pageOrder: 120,
+  pageGroupKey: 'bizdev_playbooks.nav.group',
+  pageOrder: 100,
   icon: 'list-checks',
   breadcrumb: [{ label: 'Work list', labelKey: 'prospects.nav.workList' }],
 }

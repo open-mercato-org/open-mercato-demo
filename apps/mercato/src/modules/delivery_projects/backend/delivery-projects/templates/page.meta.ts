@@ -4,9 +4,9 @@ export const metadata = {
   pageTitle: 'Milestone templates',
   pageTitleKey: 'delivery_projects.templates.title',
   pageGroup: 'BizDev',
-  pageGroupKey: 'delivery_projects.nav.group',
+  pageGroupKey: 'bizdev_playbooks.nav.group',
   pageOrder: 141,
-  icon: 'list-checks',
+  navHidden: true,
   breadcrumb: [
     { label: 'Delivery projects', labelKey: 'delivery_projects.nav.title', href: '/backend/delivery-projects' },
     { label: 'Milestone templates', labelKey: 'delivery_projects.templates.title' },

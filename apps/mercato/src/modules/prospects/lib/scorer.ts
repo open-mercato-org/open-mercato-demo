@@ -146,8 +146,7 @@ function scoreIndustry(version: ScoringVersion, industry: string | null): ScoreC
   const expected = version.industries.join(', ')
   const actual = industry && industry.trim() ? industry.trim() : null
   if (!actual) return { key: 'industry', points: 0, maxPoints: FIT_POINTS.industry, status: 'unknown', actual: null, expected }
-  const normalized = normalizeText(actual)
-  const matched = version.industries.some((entry) => normalizeText(entry) === normalized)
+  const matched = version.industries.some((entry) => industryMatches(actual, entry))
   return {
     key: 'industry',
     points: matched ? FIT_POINTS.industry : 0,
@@ -178,9 +177,80 @@ function scoreHeadcount(version: ScoringVersion, headcount: number | null): Scor
   return { key: 'headcount', points: 0, maxPoints: FIT_POINTS.headcount, status: 'miss', actual: headcount, expected }
 }
 
+const COUNTRY_NAMES: Record<string, string> = {
+  germany: 'DE',
+  deutschland: 'DE',
+  german: 'DE',
+  austria: 'AT',
+  osterreich: 'AT',
+  austrian: 'AT',
+  switzerland: 'CH',
+  schweiz: 'CH',
+  suisse: 'CH',
+  svizzera: 'CH',
+  swiss: 'CH',
+  poland: 'PL',
+  polska: 'PL',
+  polish: 'PL',
+  netherlands: 'NL',
+  holland: 'NL',
+  dutch: 'NL',
+  belgium: 'BE',
+  france: 'FR',
+  italy: 'IT',
+  spain: 'ES',
+  czechia: 'CZ',
+  czech: 'CZ',
+  slovakia: 'SK',
+  hungary: 'HU',
+  denmark: 'DK',
+  sweden: 'SE',
+  norway: 'NO',
+  finland: 'FI',
+  luxembourg: 'LU',
+  liechtenstein: 'LI',
+  ireland: 'IE',
+  portugal: 'PT',
+  uk: 'GB',
+  britain: 'GB',
+  england: 'GB',
+  usa: 'US',
+}
+
+const MULTI_WORD_COUNTRIES: Array<[string, string]> = [
+  ['united kingdom', 'GB'],
+  ['great britain', 'GB'],
+  ['united states', 'US'],
+  ['czech republic', 'CZ'],
+]
+
+/**
+ * Reads an ISO 3166 alpha-2 code from a fact value that may be a code ("DE")
+ * or free text from research ("Germany; the company is based in Sehnde").
+ * The first country named wins; unknown text stays as written.
+ */
+export function resolveCountryCode(value: string | null | undefined): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null
+  const trimmed = value.trim()
+  if (/^[A-Za-z]{2}$/.test(trimmed)) return trimmed.toUpperCase()
+  const normalized = normalizeText(trimmed)
+  let best: { index: number; code: string } | null = null
+  for (const [name, code] of MULTI_WORD_COUNTRIES) {
+    const index = ` ${normalized} `.indexOf(` ${name} `)
+    if (index >= 0 && (!best || index < best.index)) best = { index, code }
+  }
+  normalized.split(' ').forEach((token, position) => {
+    const code = COUNTRY_NAMES[token]
+    if (!code) return
+    const index = normalized.split(' ').slice(0, position).join(' ').length
+    if (!best || index < best.index) best = { index, code }
+  })
+  return best ? best.code : trimmed.toUpperCase()
+}
+
 function scoreCountry(version: ScoringVersion, country: string | null): ScoreCriterion {
   const expected = version.geographies.join(', ')
-  const actual = country && country.trim() ? country.trim().toUpperCase() : null
+  const actual = resolveCountryCode(country)
   if (!actual) return { key: 'hq_country', points: 0, maxPoints: FIT_POINTS.country, status: 'unknown', actual: null, expected }
   const matched = version.geographies.some((entry) => entry.trim().toUpperCase() === actual)
   return {
@@ -193,12 +263,93 @@ function scoreCountry(version: ScoringVersion, country: string | null): ScoreCri
   }
 }
 
+const TITLE_STOPWORDS = new Set(['of', 'and', 'the', 'for', 'a', 'an', 'at', 'in', 'to', 'group', 'global', 'interim', 'acting', 'deputy'])
+
+const TITLE_ABBREVIATIONS: Record<string, string> = {
+  ceo: 'chief executive officer',
+  coo: 'chief operating officer',
+  cto: 'chief technology officer',
+  cio: 'chief information officer',
+  cfo: 'chief financial officer',
+  cdo: 'chief digital officer',
+  cso: 'chief strategy officer',
+  vp: 'vice president',
+  svp: 'senior vice president',
+  evp: 'executive vice president',
+  md: 'managing director',
+  ops: 'operations',
+  it: 'information technology',
+}
+
+const TOKEN_ALIASES: Record<string, string> = {
+  operational: 'operations',
+  operation: 'operations',
+  operating: 'operations',
+  technical: 'technology',
+  tech: 'technology',
+  technologies: 'technology',
+  logistic: 'logistics',
+  forwarder: 'forwarding',
+  forwarders: 'forwarding',
+  freights: 'freight',
+  transportation: 'transport',
+  haulage: 'transport',
+  carriers: 'carrier',
+}
+
+function expandAbbreviations(normalized: string): string {
+  return normalized
+    .split(' ')
+    .map((token) => TITLE_ABBREVIATIONS[token] ?? token)
+    .join(' ')
+}
+
+function meaningfulTokens(value: string): string[] {
+  return expandAbbreviations(normalizeText(value))
+    .split(' ')
+    .filter((token) => token.length > 0 && !TITLE_STOPWORDS.has(token))
+    .map((token) => TOKEN_ALIASES[token] ?? token)
+}
+
+function containsAllTokens(haystack: readonly string[], needle: readonly string[]): boolean {
+  if (needle.length === 0) return false
+  const available = new Set(haystack)
+  return needle.every((token) => available.has(token))
+}
+
+/**
+ * A seat matches a target title when every meaningful word of the target is in
+ * the seat title, order-insensitive and with C-level abbreviations expanded:
+ * "Head of Strategy & Operations" fills "Head of Operations", "Chief Operating
+ * Officer" fills "COO", while "Cooperation lead" does not.
+ */
 export function seatTitleMatches(seatTitle: string, targetTitle: string): boolean {
-  const seat = normalizeText(seatTitle)
-  const target = normalizeText(targetTitle)
-  if (!seat || !target) return false
-  if (seat === target) return true
-  return ` ${seat} `.includes(` ${target} `)
+  const seat = meaningfulTokens(seatTitle)
+  const target = meaningfulTokens(targetTitle)
+  if (seat.length === 0 || target.length === 0) return false
+  return containsAllTokens(seat, target)
+}
+
+const INDUSTRY_ALIASES: Record<string, string> = {
+  '3pl': 'third party logistics',
+  '4pl': 'fourth party logistics',
+}
+
+/**
+ * An industry matches when every word of the strategy's industry appears in the
+ * company's industry text: "Food logistics and road freight transport" matches
+ * "logistics"; "third-party logistics" matches "3PL".
+ */
+export function industryMatches(actual: string, expected: string): boolean {
+  const expand = (value: string) =>
+    normalizeText(value)
+      .split(' ')
+      .map((token) => INDUSTRY_ALIASES[token] ?? token)
+      .join(' ')
+  const actualTokens = meaningfulTokens(expand(actual))
+  const expectedTokens = meaningfulTokens(expand(expected))
+  if (expectedTokens.length === 0) return false
+  return containsAllTokens(actualTokens, expectedTokens)
 }
 
 function clampPriority(priority: number): number {

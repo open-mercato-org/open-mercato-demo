@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import type { LegacyColumnDef as ColumnDef } from '@tanstack/react-table/legacy'
 import { DataTable } from '@open-mercato/ui/backend/DataTable'
 import { RowActions } from '@open-mercato/ui/backend/RowActions'
@@ -10,29 +10,58 @@ import type { FilterValues } from '@open-mercato/ui/backend/FilterBar'
 import { ErrorMessage } from '@open-mercato/ui/backend/detail'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { StatusBadge } from '@open-mercato/ui/primitives/status-badge'
+import { TruncatedCell } from '@open-mercato/ui/backend/TruncatedCell'
+import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { useOrganizationScopeVersion } from '@open-mercato/shared/lib/frontend/useOrganizationScope'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { COMPANY_SOURCES, PROSPECTS_FEATURES } from '../data/constants'
 import { fetchProspectsList, loadStrategyOptions } from './api'
+import { ResearchStatusChip } from './badges'
 import { AddCompanyDialog, ImportCompaniesDialog } from './EntryDialogs'
 import { useProspectsAccess } from './useProspectsAccess'
 import type { ListResponse, ProfileItem, StrategyOption } from './types'
 
 const PAGE_SIZE = 25
+const LIVE_RELOAD_DEBOUNCE_MS = 500
 
 export function CompaniesTable() {
   const t = useT()
   const router = useRouter()
+  const searchParams = useSearchParams()
   const access = useProspectsAccess()
   const scopeVersion = useOrganizationScopeVersion()
   const [page, setPage] = React.useState(1)
-  const [filterValues, setFilterValues] = React.useState<FilterValues>({})
+  const [filterValues, setFilterValues] = React.useState<FilterValues>(() => {
+    const initialStrategyId = searchParams?.get('strategyId')
+    return initialStrategyId ? { strategyId: initialStrategyId } : {}
+  })
   const [data, setData] = React.useState<ListResponse<ProfileItem> | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [reloadKey, setReloadKey] = React.useState(0)
   const [strategies, setStrategies] = React.useState<StrategyOption[]>([])
   const [dialog, setDialog] = React.useState<'add' | 'import' | null>(null)
+  const silentReloadRef = React.useRef(false)
+  const liveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const scheduleLiveReload = React.useCallback(() => {
+    if (liveTimerRef.current) clearTimeout(liveTimerRef.current)
+    liveTimerRef.current = setTimeout(() => {
+      liveTimerRef.current = null
+      silentReloadRef.current = true
+      setReloadKey((current) => current + 1)
+    }, LIVE_RELOAD_DEBOUNCE_MS)
+  }, [])
+
+  React.useEffect(
+    () => () => {
+      if (liveTimerRef.current) clearTimeout(liveTimerRef.current)
+    },
+    [],
+  )
+
+  useAppEvent('prospects.*', scheduleLiveReload)
+  useAppEvent('bizdev_agents.pipeline.updated', scheduleLiveReload)
 
   React.useEffect(() => {
     let cancelled = false
@@ -46,7 +75,8 @@ export function CompaniesTable() {
 
   React.useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    if (!silentReloadRef.current) setLoading(true)
+    silentReloadRef.current = false
     setError(null)
     const params: Record<string, string> = { page: String(page), pageSize: String(PAGE_SIZE), sortField: 'createdAt', sortDir: 'desc' }
     if (typeof filterValues.strategyId === 'string' && filterValues.strategyId) params.strategyId = filterValues.strategyId
@@ -104,15 +134,22 @@ export function CompaniesTable() {
         accessorKey: 'discoveryReason',
         header: t('prospects.companies.columns.reason', 'Why it fits'),
         enableSorting: false,
-        meta: { priority: 4, truncate: true, maxWidth: '20rem' },
-        cell: ({ row }) => row.original.discoveryReason ?? '—',
+        meta: { priority: 4, maxWidth: '22rem' },
+        cell: ({ row }) =>
+          row.original.discoveryReason ? (
+            <TruncatedCell maxWidth="22rem" className="text-sm" tooltipContent={<span className="block max-w-sm whitespace-normal">{row.original.discoveryReason}</span>}>
+              {row.original.discoveryReason}
+            </TruncatedCell>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          ),
       },
       {
         accessorKey: 'researchStatus',
         header: t('prospects.companies.columns.research', 'Research'),
         enableSorting: false,
         meta: { priority: 3 },
-        cell: ({ row }) => t(`prospects.companies.research.${row.original.researchStatus}`, row.original.researchStatus),
+        cell: ({ row }) => <ResearchStatusChip status={row.original.researchStatus} />,
       },
     ],
     [strategyNames, t],
