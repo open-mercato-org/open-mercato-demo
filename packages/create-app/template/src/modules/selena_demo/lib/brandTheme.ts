@@ -100,6 +100,7 @@ export function selenaThemeCss(): string {
     `${THEMED} [data-selena-chamfer="lg"] { clip-path: ${chamfer('1rem')}; }`,
     `${THEMED} [data-selena-chamfer="sm"] { clip-path: ${chamfer('25%')}; }`,
     `${THEMED} [data-selena-chamfer="accent"] { clip-path: ${chamfer('0.5rem')}; background: var(--ring); }`,
+    `${THEMED} [data-sidebar-scroll="true"] { padding-bottom: 5rem; }`,
     `${THEMED} [data-selena-steps] { gap: 0.25rem; }`,
     `${THEMED} [data-selena-step] { border-color: transparent; border-radius: 0; padding-right: ${STEP_ARROW}; }`,
     `${THEMED} [data-selena-step="first"] { clip-path: polygon(0 0, calc(100% - ${STEP_ARROW}) 0, 100% 50%, calc(100% - ${STEP_ARROW}) 100%, 0 100%); }`,

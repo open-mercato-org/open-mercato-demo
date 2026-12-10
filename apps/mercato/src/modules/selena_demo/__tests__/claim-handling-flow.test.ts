@@ -76,15 +76,17 @@ describe('selena claim handling flow (stubbed agents and command bus)', () => {
     expect(recorded).toEqual({ claimId: CLAIM_ID, recorded: true, language: 'pt' })
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ claimId: CLAIM_ID, language: 'pt', scope }))
 
-    expect(calls.map((call) => [call.commandId, call.input.toStatus ?? call.input.visibility])).toEqual([
+    expect(calls.map((call) => [call.commandId, call.input.toStatus ?? call.input.visibility ?? call.input.lineStatus])).toEqual([
       ['warranty_claims.claim.transition', 'in_review'],
+      ['warranty_claims.claim_line.update', 'rejected'],
       ['warranty_claims.claim.transition', 'rejected'],
       ['warranty_claims.claim.comment', 'customer'],
       ['warranty_claims.claim.comment', 'internal'],
     ])
-    expect(calls[1].input).toMatchObject({ id: CLAIM_ID, rejectionReasonCode: 'application_error' })
-    expect(String(calls[2].input.body)).toContain(reply.body)
-    expect(String(calls[3].input.body)).toContain(reply.translationPl.body)
+    expect(calls[1].input).toMatchObject({ claimId: CLAIM_ID, disposition: 'deny', qtyApproved: 0 })
+    expect(calls[2].input).toMatchObject({ id: CLAIM_ID, rejectionReasonCode: 'application_error' })
+    expect(String(calls[3].input.body)).toContain(reply.body)
+    expect(String(calls[4].input.body)).toContain(reply.translationPl.body)
   })
 
   it('does not re-enter review when the claim is already in review', async () => {

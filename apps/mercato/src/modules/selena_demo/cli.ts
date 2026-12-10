@@ -14,6 +14,8 @@ import { collectSelenaStatus } from './lib/status'
 import { receiveSelenaInboundEmail } from './lib/inbound'
 import { loadSelenaClaim } from './lib/claimData'
 import { queryFirst, readStringColumn } from './lib/db'
+import { runSelenaCommand } from './lib/commandContext'
+import type { ClaimCloseResult } from './data/validators'
 import { approveSelenaClaimStep, approveSelenaLotAlert } from './lib/approve'
 import { listLotAlerts } from './lib/lotAlerts'
 import { retryFailedSelenaWorkflows } from './lib/retry'
@@ -195,6 +197,43 @@ const approve: ModuleCli = {
   },
 }
 
+const close: ModuleCli = {
+  command: 'close',
+  help: 'Close a demo claim whose AI handling has finished (rejected, or approved with the remedy executed): yarn mercato selena_demo close <claim number or id>',
+  async run(argv) {
+    const ref = z.string().trim().min(1).max(64).safeParse(argv[0])
+    if (!ref.success) {
+      console.error('[selena_demo] Usage: yarn mercato selena_demo close <claim number or id>')
+      process.exitCode = 2
+      return
+    }
+    const container = await createRequestContainer()
+    const em = container.resolve<EntityManager>('em')
+    const tenantId = await requireTenantId(em)
+    if (!tenantId) return
+    const byId = z.string().uuid().safeParse(ref.data).success
+    const row = await queryFirst<Record<string, unknown>>(
+      em,
+      `select id, organization_id from warranty_claims where tenant_id = ? and ${byId ? 'id' : 'claim_number'} = ? and deleted_at is null limit 1`,
+      [tenantId, ref.data],
+    )
+    const claimId = readStringColumn(row, 'id')
+    const organizationId = readStringColumn(row, 'organization_id')
+    if (!claimId || !organizationId) {
+      log(`${ref.data}: claim not found`)
+      process.exitCode = 1
+      return
+    }
+    try {
+      const result = await runSelenaCommand<{ claimId: string }, ClaimCloseResult>(container, { tenantId, organizationId }, 'selena_demo.claim.close', { claimId })
+      log(result.closed ? `${ref.data}: closed` : `${ref.data}: left open (${result.reason ?? result.status ?? 'unknown'})`)
+      if (!result.closed) process.exitCode = 1
+    } catch (error) {
+      handleCliError(error)
+    }
+  },
+}
+
 const settings: ModuleCli = {
   command: 'settings',
   help: `Show or change demo settings: yarn mercato selena_demo settings [${SETTING_KEYS.map((key) => `${key}=<value>`).join(' ')}]`,
@@ -275,4 +314,4 @@ const retry: ModuleCli = {
   },
 }
 
-export default [seed, reset, status, inject, inspect, approve, settings, alerts, approveAlert, retry]
+export default [seed, reset, status, inject, inspect, approve, close, settings, alerts, approveAlert, retry]

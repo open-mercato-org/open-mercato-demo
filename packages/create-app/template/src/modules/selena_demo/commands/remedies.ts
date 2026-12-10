@@ -8,6 +8,7 @@ import {
 } from '@open-mercato/core/modules/notifications/lib/notificationBuilder'
 import { resolveNotificationService } from '@open-mercato/core/modules/notifications/lib/notificationService'
 import {
+  claimCloseInputSchema,
   claimClosureCheckInputSchema,
   creditNoteActionPayloadSchema,
   goodwillActionPayloadSchema,
@@ -16,6 +17,7 @@ import {
   replacementOrderActionPayloadSchema,
   selenaGoodwillRecordSchema,
   taskActionPayloadSchema,
+  type ClaimCloseResult,
   type ClaimClosureCheckResult,
   type RemedyGateResult,
   type RemedyOutcome,
@@ -24,6 +26,7 @@ import {
 import { SELENA_DEMO_CURRENCY, SELENA_ROLE_QUALITY_MANAGER } from '../lib/constants'
 import { queryFirst, queryRows, readIsoTimestampColumn, readStringColumn } from '../lib/db'
 import { evaluateRemedyGate, maxGoodwillDiscountPct } from '../lib/gate/rules'
+import { planClaimClosure } from '../lib/claimClosure'
 import { isLotAlertActive, listClaimLotNumbers } from '../lib/lotAlerts'
 import { writeGoodwillLedger } from '../lib/goodwillLedger'
 import {
@@ -365,6 +368,68 @@ const closureCheckCommand: CommandHandler<unknown, ClaimClosureCheckResult> = {
   },
 }
 
+async function updateLine(ctx: CommandRuntimeContext, scope: SelenaCommandScope, claimId: string, lineId: string, patch: Record<string, unknown>): Promise<void> {
+  await runNestedCommand(ctx, 'warranty_claims.claim_line.update', {
+    id: lineId,
+    claimId,
+    tenantId: scope.tenantId,
+    organizationId: scope.organizationId,
+    ...patch,
+  })
+}
+
+const claimCloseCommand: CommandHandler<unknown, ClaimCloseResult> = {
+  id: 'selena_demo.claim.close',
+  async execute(rawInput, ctx) {
+    const input = claimCloseInputSchema.parse(rawInput)
+    const scope = resolveCommandScope(ctx)
+    const { translate } = await resolveTranslations()
+    const claim = await readClaimRemedyRow(forkEm(ctx), scope, input.claimId)
+    if (!claim) throw new Error('[internal] Selena demo claim not found in scope')
+    const plan = planClaimClosure(claim)
+    if (plan.kind === 'already_closed') return { claimId: input.claimId, closed: true, status: claim.status, reason: null }
+    if (plan.kind === 'keep_open') return { claimId: input.claimId, closed: false, status: claim.status, reason: plan.reason }
+    try {
+      const lines = await readClaimLines(forkEm(ctx), scope, input.claimId)
+      if (plan.kind === 'resolve_and_close') {
+        for (const line of lines) {
+          if (line.lineStatus === 'pending') {
+            await updateLine(ctx, scope, input.claimId, line.id, {
+              lineStatus: 'approved',
+              disposition: line.disposition ?? plan.disposition,
+              qtyApproved: line.qtyClaimed,
+            })
+          }
+          if (line.lineStatus === 'pending' || line.lineStatus === 'approved') {
+            await updateLine(ctx, scope, input.claimId, line.id, { lineStatus: 'resolved' })
+          }
+        }
+        await runNestedCommand(ctx, 'warranty_claims.claim.transition', {
+          id: input.claimId,
+          toStatus: 'resolved',
+          resolutionSummary: plan.disposition === 'replace'
+            ? translate('selena_demo.closure.resolvedReplacement', 'Resolved: replacement goods shipped to the customer.')
+            : translate('selena_demo.closure.resolvedCredit', 'Resolved: credit note issued to the customer.'),
+        })
+      }
+      await runNestedCommand(ctx, 'warranty_claims.claim.transition', { id: input.claimId, toStatus: 'closed' })
+      await addClaimComment(ctx, input.claimId, translate(
+        'selena_demo.closure.closed',
+        'Claim handling finished: the customer reply was sent and the remedies were executed. The claim is closed.',
+      ))
+      return { claimId: input.claimId, closed: true, status: 'closed', reason: null }
+    } catch (error) {
+      const reason = describeError(error)
+      await addClaimComment(ctx, input.claimId, translate(
+        'selena_demo.closure.deferred',
+        'Claim handling finished, but the claim could not be closed automatically ({reason}). Close it manually.',
+        { reason },
+      ))
+      return { claimId: input.claimId, closed: false, status: claim.status, reason }
+    }
+  },
+}
+
 registerCommand(goodwillGrantCommand)
 registerCommand(creditNoteCommand)
 registerCommand(replacementOrderCommand)
@@ -372,3 +437,4 @@ registerCommand(taskCreateCommand)
 registerCommand(remedyGateCommand)
 registerCommand(remedyExecuteCommand)
 registerCommand(closureCheckCommand)
+registerCommand(claimCloseCommand)

@@ -136,3 +136,10 @@ Patterns taken from the BizDev demo (`feat/bizdev-pipline`, commit 04e7f2a509), 
 - The translation runs the `selena_demo.reply_translator` object-mode agent (no tools, read-only) through `POST /api/selena_demo/claims/:id/reply-translate`. It persists nothing.
 - Approving an edited draft disposes the communicator proposal as `edited` with the rewritten payload, so `customer_reply.record` stores the edited text. An unedited draft is disposed as `approved`.
 - The agent registry is cached per process: after adding an agent, restart the dev server.
+
+## Closing claims (2026-12-10)
+
+- The workflow's Closure milestone runs `selena_demo.claim.close`. Rejected claims move to `closed`. Accepted claims with an executed remedy (replacement order or credit note) have their lines resolved, then move to `resolved` and `closed`. Claims waiting for the customer (`info_requested`), in lab review, or with a remedy that failed stay open, and a failure leaves an internal comment.
+- On rejection the claim lines are denied (status rejected, disposition deny) before the claim moves to `rejected`; upstream locks lines once a claim is rejected.
+- Claims finished before this change: `yarn mercato selena_demo close <WTY-number>`.
+- The sidebar has extra bottom space in the Selena theme so the dev-mode Next.js badge does not cover the last item.

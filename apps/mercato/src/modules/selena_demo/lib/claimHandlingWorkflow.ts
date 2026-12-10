@@ -90,6 +90,10 @@ function remedyGateActivity() {
   })
 }
 
+function claimCloseActivity() {
+  return updateEntity('claim_close', 'claimClose', 'selena_demo.claim.close', { claimId: '{{context.claimId}}' })
+}
+
 function closureCheckActivity() {
   return updateEntity('closure_check', 'closureCheck', 'selena_demo.claim.closure_check', { claimId: '{{context.claimId}}' })
 }
@@ -420,7 +424,14 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
       },
       { transitionId: 't_closure_free', fromStepId: 'closure_check', toStepId: 'closure', trigger: 'auto', priority: 0 },
       { transitionId: 't_qa_decided', fromStepId: SELENA_AWAIT_QA_STEP_ID, toStepId: 'closure', trigger: 'auto', priority: 100 },
-      { transitionId: 't_closed', fromStepId: 'closure', toStepId: 'end', trigger: 'auto', priority: 100 },
+      {
+        transitionId: 't_closed',
+        fromStepId: 'closure',
+        toStepId: 'end',
+        trigger: 'auto',
+        priority: 100,
+        activities: [claimCloseActivity()],
+      },
     ],
   }
 }

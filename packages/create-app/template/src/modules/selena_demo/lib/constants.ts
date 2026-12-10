@@ -101,6 +101,7 @@ export const SELENA_OWN_WORKFLOW_COMMANDS = [
   { commandId: 'selena_demo.replacement_order.create', labelKey: 'selena_demo.workflow.commands.replacementOrder' },
   { commandId: 'selena_demo.task.create', labelKey: 'selena_demo.workflow.commands.taskCreate' },
   { commandId: 'selena_demo.claim.closure_check', labelKey: 'selena_demo.workflow.commands.closureCheck' },
+  { commandId: 'selena_demo.claim.close', labelKey: 'selena_demo.workflow.commands.claimClose' },
   { commandId: 'selena_demo.lot_alert.start', labelKey: 'selena_demo.workflow.commands.lotAlertStart' },
   { commandId: 'selena_demo.lot_alert.execute', labelKey: 'selena_demo.workflow.commands.lotAlertExecute' },
 ] as const

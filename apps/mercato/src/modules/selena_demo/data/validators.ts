@@ -516,6 +516,19 @@ export const claimClosureCheckResultSchema = z.object({
 
 export type ClaimClosureCheckResult = z.infer<typeof claimClosureCheckResultSchema>
 
+export const claimCloseInputSchema = z.object({
+  claimId: z.string().uuid(),
+})
+
+export const claimCloseResultSchema = z.object({
+  claimId: z.string().uuid(),
+  closed: z.boolean(),
+  status: z.string().nullable(),
+  reason: z.string().nullable(),
+})
+
+export type ClaimCloseResult = z.infer<typeof claimCloseResultSchema>
+
 export const SELENA_LOT_ALERT_STATUSES = ['active', 'decided'] as const
 
 export const selenaLotAlertRecordSchema = z.object({

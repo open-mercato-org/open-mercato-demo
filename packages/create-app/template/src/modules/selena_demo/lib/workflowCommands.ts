@@ -91,6 +91,32 @@ export function planDisposition(proposedStatus: SelenaProposedStatus): Dispositi
   }
 }
 
+export async function denyPendingLines(
+  ctx: CommandRuntimeContext,
+  em: EntityManager,
+  scope: SelenaCommandScope,
+  claimId: string,
+): Promise<number> {
+  const rows = await queryRows<Record<string, unknown>>(
+    em,
+    `select id from warranty_claim_lines
+      where claim_id = ? and tenant_id = ? and organization_id = ? and line_status = 'pending' and deleted_at is null`,
+    [claimId, scope.tenantId, scope.organizationId],
+  )
+  for (const row of rows) {
+    await runNestedCommand(ctx, 'warranty_claims.claim_line.update', {
+      id: String(row.id),
+      claimId,
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      lineStatus: 'rejected',
+      disposition: 'deny',
+      qtyApproved: 0,
+    })
+  }
+  return rows.length
+}
+
 export async function applyDisposition(
   ctx: CommandRuntimeContext,
   em: EntityManager,
@@ -107,6 +133,7 @@ export async function applyDisposition(
     await runNestedCommand(ctx, 'warranty_claims.claim.comment', { claimId, body: note ? `${body}\n\n${note}` : body, visibility: 'internal' })
     return { claimId, proposedStatus, status: 'in_review' }
   }
+  if (plan.toStatus === 'rejected') await denyPendingLines(ctx, em, scope, claimId)
   await runNestedCommand(ctx, 'warranty_claims.claim.transition', {
     id: claimId,
     toStatus: plan.toStatus,
