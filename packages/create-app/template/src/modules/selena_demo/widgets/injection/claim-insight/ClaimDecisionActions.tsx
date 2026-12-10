@@ -71,8 +71,8 @@ function buildTaskFormData(stepId: string | null, verdict: Verdict, manualStatus
 
 export function ClaimDecisionActions({ insight, onDone }: { insight: ClaimInsightResponse; onDone: () => void }) {
   const t = useT()
-  const task = insight.openTask ?? null
-  const replyProposalId = !task && insight.replyStatus === 'pending' ? insight.replyProposalId ?? null : null
+  const replyProposalId = insight.replyStatus === 'pending' ? insight.replyProposalId ?? null : null
+  const task = replyProposalId ? null : insight.openTask ?? null
   const [access, setAccess] = React.useState<TaskAccess | null>(null)
   const [accessLoaded, setAccessLoaded] = React.useState(false)
   const [comments, setComments] = React.useState('')

@@ -204,6 +204,7 @@ function resolveNextStepKind(insight: Pick<ClaimInsightResponse, 'workflow' | 'r
   const stepKind = insight.workflow.currentStepId ? STEP_KIND[insight.workflow.currentStepId] : undefined
   if (stepKind) return stepKind
   if (insight.replyStatus === 'pending') return 'reply_approval'
+  if (insight.workflow.currentStepId && STEP_AGENT[insight.workflow.currentStepId]) return 'agents'
   if (status === 'PAUSED') return 'person'
   return 'agents'
 }

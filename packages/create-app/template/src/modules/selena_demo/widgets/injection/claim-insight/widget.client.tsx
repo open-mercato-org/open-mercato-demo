@@ -213,6 +213,8 @@ type OrganizationMismatchBody = { code?: string; organizationId?: string }
 
 const CLAIM_RETRY_CONTEXT_ID = 'selena_demo:claim-retry'
 
+const AGENT_POLL_INTERVAL_MS = 4000
+
 const ORGANIZATION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
 function readMismatchOrganizationId(status: number, body: unknown): string | null {
@@ -285,6 +287,13 @@ export default function ClaimInsightWidget({ context }: InjectionWidgetComponent
       setRetrying(false)
     }
   }, [claimId, load, retryLastMutation, runMutation, t])
+
+  const agentsWorking = insight ? resolveNextStep(insight).kind === 'agents' : false
+  React.useEffect(() => {
+    if (!agentsWorking) return
+    const timer = window.setInterval(reload, AGENT_POLL_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [agentsWorking, reload])
 
   useAppEvent('workflows.instance.*', reload, [reload])
   useAppEvent('agent_orchestrator.*', reload, [reload])
