@@ -4,6 +4,7 @@
   "selena_demo.agents.claim_researcher": "Researcher",
   "selena_demo.agents.lot_quality_actions": "Lot quality action agent",
   "selena_demo.agents.lot_quality_researcher": "Lot quality researcher",
+  "selena_demo.brand.compact": "KI",
   "selena_demo.brand.home": "Selena Reklamations-Demo",
   "selena_demo.brand.tagline": "Reklamationen · KI-Demo",
   "selena_demo.brand.wordmark": "Selena",
