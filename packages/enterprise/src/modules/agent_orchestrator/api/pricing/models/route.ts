@@ -5,7 +5,7 @@ import type { OpenApiRouteDoc } from '@open-mercato/shared/lib/openapi'
 import { getAuthFromRequest } from '@open-mercato/shared/lib/auth/server'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import { pricingCatalogQuerySchema } from '../../../data/validators'
-import { availableKeySet, listEffectiveCatalog, listProviderModels } from '../../../lib/pricing/catalogService'
+import { availableKeySet, listEffectiveCatalog, listProviderModels, unpricedProviderModels } from '../../../lib/pricing/catalogService'
 import { BUILTIN_PRICE_SNAPSHOT } from '../../../lib/pricing/builtinSnapshot'
 import { agentOrchestratorTag } from '../../openapi'
 
@@ -34,11 +34,7 @@ export async function GET(req: Request) {
     items,
     total: items.length,
     providers: providers.map((entry) => ({ provider: entry.provider, modelCount: entry.models.length, error: entry.error, fetchedAt: entry.fetchedAt })),
-    unpricedModels: providers.flatMap((entry) =>
-      entry.models
-        .filter((model) => !items.some((item) => item.model === model))
-        .map((model) => ({ provider: entry.provider, model })),
-    ),
+    unpricedModels: unpricedProviderModels(providers, items),
     builtinSnapshotDate: BUILTIN_PRICE_SNAPSHOT.snapshotDate,
   })
 }

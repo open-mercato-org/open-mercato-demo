@@ -50,7 +50,7 @@ function RulesTable({ rules, locale }: { rules: PriceRule[]; locale: string }) {
         </thead>
         <tbody>
           {rules.map((rule, index) => {
-            const conditions = ruleConditionKeys(rule)
+            const conditions = ruleConditionKeys(rule, locale)
             return (
               <tr key={`${rule.meter}-${index}`} className="border-t border-border">
                 <td className="px-3 py-2">{t(`agent_orchestrator.pricing.meter.${rule.meter}`)}</td>

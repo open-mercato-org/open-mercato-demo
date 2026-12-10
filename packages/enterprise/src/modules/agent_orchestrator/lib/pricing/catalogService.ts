@@ -3,7 +3,7 @@ import { createLogger } from '@open-mercato/shared/lib/logger'
 import { findWithDecryption } from '@open-mercato/shared/lib/encryption/find'
 import { AgentModelPriceSchedule } from '../../data/entities'
 import { selectRule } from './costCalculator'
-import { builtinSchedules, envSchedules, pickSchedule, scheduleFromRow } from './priceResolver'
+import { builtinSchedules, envSchedules, modelIdCandidates, pickSchedule, scheduleFromRow } from './priceResolver'
 import type { PriceMeter, PriceSchedule } from './types'
 
 /**
@@ -243,6 +243,23 @@ export async function listProviderModels(options: { refresh?: boolean; fetchImpl
 
 export function availableKeySet(listings: readonly ProviderModels[]): Set<string> {
   const keys = new Set<string>()
-  for (const listing of listings) for (const model of listing.models) keys.add(`${listing.provider}/${model}`)
+  for (const listing of listings) {
+    for (const model of listing.models) {
+      for (const candidate of modelIdCandidates(model)) keys.add(`${listing.provider}/${candidate}`)
+    }
+  }
   return keys
+}
+
+/** Provider models no catalog entry prices, directly or through a date-suffixed alias. */
+export function unpricedProviderModels(
+  listings: readonly ProviderModels[],
+  items: readonly Pick<CatalogItem, 'model'>[],
+): Array<{ provider: string; model: string }> {
+  const priced = new Set(items.map((item) => item.model))
+  return listings.flatMap((listing) =>
+    listing.models
+      .filter((model) => !modelIdCandidates(model).some((candidate) => priced.has(candidate)))
+      .map((model) => ({ provider: listing.provider, model })),
+  )
 }

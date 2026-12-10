@@ -1,4 +1,4 @@
-import { availableKeySet, listProviderModels, toCatalogItem } from '../lib/pricing/catalogService'
+import { availableKeySet, listProviderModels, toCatalogItem, unpricedProviderModels } from '../lib/pricing/catalogService'
 import { pricingCatalogQuerySchema, pricingOverrideCreateSchema } from '../data/validators'
 import type { PriceSchedule } from '../lib/pricing/types'
 
@@ -56,6 +56,18 @@ describe('pricing catalog', () => {
       else process.env.OPENAI_API_KEY = previousOpenAi
       if (previousAnthropic !== undefined) process.env.ANTHROPIC_API_KEY = previousAnthropic
     }
+  })
+})
+
+describe('dated provider model ids', () => {
+  const listings = [{ provider: 'openai', models: ['gpt-4.1-2025-04-14', 'gpt-4o-mini-transcribe'], error: null, fetchedAt: '2026-12-10T00:00:00.000Z' }]
+
+  it('counts a dated snapshot as serving its base model', () => {
+    expect(availableKeySet(listings).has('openai/gpt-4.1')).toBe(true)
+  })
+
+  it('does not report a dated snapshot as unpriced when its base model has a price', () => {
+    expect(unpricedProviderModels(listings, [{ model: 'gpt-4.1' }])).toEqual([{ provider: 'openai', model: 'gpt-4o-mini-transcribe' }])
   })
 })
 

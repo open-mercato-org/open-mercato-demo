@@ -51,9 +51,9 @@ export function formatTokens(value: number | null | undefined, locale?: string):
   return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 }
 
-export function ruleConditionKeys(rule: PriceRule): Array<{ key: string; values?: Record<string, string> }> {
+export function ruleConditionKeys(rule: PriceRule, locale?: string): Array<{ key: string; values?: Record<string, string> }> {
   const parts: Array<{ key: string; values?: Record<string, string> }> = []
-  if (rule.when?.minPromptTokens) parts.push({ key: 'agent_orchestrator.pricing.condition.above', values: { tokens: String(rule.when.minPromptTokens) } })
+  if (rule.when?.minPromptTokens) parts.push({ key: 'agent_orchestrator.pricing.condition.above', values: { tokens: new Intl.NumberFormat(locale).format(rule.when.minPromptTokens) } })
   if (rule.when?.serviceTier && rule.when.serviceTier !== 'standard') parts.push({ key: `agent_orchestrator.pricing.tier.${rule.when.serviceTier}` })
   if (rule.when?.region) parts.push({ key: 'agent_orchestrator.pricing.condition.region', values: { region: rule.when.region } })
   return parts
