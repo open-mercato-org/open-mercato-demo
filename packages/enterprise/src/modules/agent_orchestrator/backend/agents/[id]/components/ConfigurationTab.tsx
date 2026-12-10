@@ -11,6 +11,7 @@ import { SectionHeader } from '@open-mercato/ui/backend/SectionHeader'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { useT, useLocale } from '@open-mercato/shared/lib/i18n/context'
 import { formatNumber, type AgentDetailView, type AgentPrincipalView, type SkillDetailView } from '../../../../components/types'
+import { splitToolName, toolIconFor } from '../../../../components/toolIcons'
 import { TokenUsageCard } from './workspacePrimitives'
 import { AgentAccessSection } from './AgentAccessSection'
 import { AgentIntegrityRulesSection } from './AgentIntegrityRulesSection'
@@ -86,9 +87,23 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
             count={agent.tools.length ? agent.tools.length : undefined}
           />
           {agent.tools.length ? (
-            <div className="flex flex-wrap gap-1">
-              {agent.tools.map((tool) => <Tag key={tool} variant="neutral">{tool}</Tag>)}
-            </div>
+            <ul className="grid gap-2 sm:grid-cols-2" data-testid="agent-tools">
+              {agent.tools.map((tool) => {
+                const Icon = toolIconFor(tool)
+                const { module, action } = splitToolName(tool)
+                return (
+                  <li key={tool} className="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2" title={tool}>
+                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-accent-indigo/10 text-accent-indigo">
+                      <Icon className="size-3.5" aria-hidden />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-mono text-sm text-foreground">{action}</span>
+                      {module ? <span className="block truncate text-xs text-muted-foreground">{module}</span> : null}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
           ) : (
             <p className="text-sm text-muted-foreground">{t('agent_orchestrator.agentDetail.noTools')}</p>
           )}

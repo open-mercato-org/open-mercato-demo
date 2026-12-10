@@ -54,5 +54,7 @@ describe('ConfigurationTab instructions', () => {
   it('shows how many tools the agent can call', () => {
     renderWithProviders(<ConfigurationTab agent={agent} runtimeTokens={null} onSkillClick={() => {}} />, { dict })
     expect(screen.getByText('2')).toBeTruthy()
+    expect(screen.getByText('get_product')).toBeTruthy()
+    expect(screen.getByText('list_variants')).toBeTruthy()
   })
 })
