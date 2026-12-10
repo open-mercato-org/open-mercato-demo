@@ -56,7 +56,7 @@ export async function GET(req: Request, ctx: RouteContext) {
       }
       return NextResponse.json({ error: translate('selena_demo.errors.claimNotFound', 'Claim not found') }, { status: 404 })
     }
-    return NextResponse.json(insight)
+    return NextResponse.json({ ...insight, viewerUserId: context.userId })
   } catch (err) {
     if (isCrudHttpError(err)) return NextResponse.json(translateCrudErrorBody(err.body, translate), { status: err.status })
     reportError(err, { module: 'selena_demo', code: 'selena_demo.claim_insight_failed', logger })

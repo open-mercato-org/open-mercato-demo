@@ -18,6 +18,7 @@ import { NextStepCallout } from '../../../components/NextStepCallout'
 import { SelenaStatusBadge } from '../../../components/SelenaStatusBadge'
 import { agentLabel, statusPresentation } from '../../../components/labels'
 import { buildHeroFacts, readClaimIdFromPath, resolveNextStep, type NextStepKind } from './helpers'
+import { ClaimDecisionActions } from './ClaimDecisionActions'
 import { DecisionCard, EmailPanel, EvidencePanel, GatePanel, MilestoneStepper, ReplyPanel } from './sections'
 
 type TranslateFn = ReturnType<typeof useT>
@@ -168,7 +169,8 @@ function ClaimNextStep({ insight, retrying, onRetry }: { insight: ClaimInsightRe
     )
   }
   const copy = NEXT_STEP_COPY[next.kind]
-  const action = NEXT_STEP_ACTION[next.kind]
+  const decidedHere = !!insight.openTask || (insight.replyStatus === 'pending' && !!insight.replyProposalId)
+  const action = decidedHere ? undefined : NEXT_STEP_ACTION[next.kind]
   return (
     <NextStepCallout
       tone={next.tone}
@@ -299,6 +301,7 @@ export default function ClaimInsightWidget({ context }: InjectionWidgetComponent
       <CardHeader className="gap-4">
         <ClaimHero insight={insight} />
         <ClaimNextStep insight={insight} retrying={retrying} onRetry={() => { void retryFailedStep() }} />
+        <ClaimDecisionActions insight={insight} onDone={reload} />
         {insight.workflow ? <MilestoneStepper insight={insight} /> : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-6">

@@ -37,7 +37,11 @@ export type ClaimInsight = {
   gateFeedback: { ruleIds: string[]; attempt: number } | null
   reply: CustomerReplyProposal | null
   replyStatus: 'pending' | 'approved' | 'rejected' | null
+  replyProposalId: string | null
+  openTask: ClaimOpenTask | null
 }
+
+export type ClaimOpenTask = { id: string; stepId: string | null; taskName: string; status: string }
 
 type MilestoneReached = { key: string; reachedAt: string | null }
 
@@ -123,7 +127,7 @@ async function loadCommunicatorReply(
   scope: SelenaDataScope,
   workflowInstanceId: string,
   claimId: string,
-): Promise<{ reply: CustomerReplyProposal | null; status: ClaimInsight['replyStatus'] }> {
+): Promise<{ reply: CustomerReplyProposal | null; status: ClaimInsight['replyStatus']; proposalId: string | null }> {
   const proposals = await findWithDecryption(
     em,
     AgentProposal,
@@ -132,11 +136,30 @@ async function loadCommunicatorReply(
     scope,
   )
   const proposal = proposals[0]
-  if (!proposal) return { reply: null, status: null }
+  if (!proposal) return { reply: null, status: null, proposalId: null }
   const reply = extractReplyFromProposalPayload(proposal.payload, claimId)
   const parsed = customerReplyProposalSchema.safeParse(reply)
   const status = proposal.disposition === 'pending' ? 'pending' : proposal.disposition === 'rejected' ? 'rejected' : 'approved'
-  return { reply: parsed.success ? parsed.data : null, status }
+  return { reply: parsed.success ? parsed.data : null, status, proposalId: status === 'pending' ? proposal.id : null }
+}
+
+async function loadOpenTask(em: EntityManager, scope: SelenaDataScope, workflowInstanceId: string): Promise<ClaimOpenTask | null> {
+  const row = await queryFirst<Record<string, unknown>>(
+    em,
+    `select t.id, t.task_name, t.status, si.step_id from user_tasks t
+       left join step_instances si on si.id = t.step_instance_id
+      where t.tenant_id = ? and t.organization_id = ? and t.workflow_instance_id = ? and t.status in ('PENDING', 'IN_PROGRESS', 'ESCALATED')
+      order by t.created_at desc limit 1`,
+    [scope.tenantId, scope.organizationId, workflowInstanceId],
+  )
+  const id = readStringColumn(row, 'id')
+  if (!id) return null
+  return {
+    id,
+    stepId: readStringColumn(row, 'step_id'),
+    taskName: readStringColumn(row, 'task_name') ?? '',
+    status: readStringColumn(row, 'status') ?? 'PENDING',
+  }
 }
 
 export async function loadClaimInsight(em: EntityManager, scope: SelenaDataScope, claimId: string): Promise<ClaimInsight | null> {
@@ -166,7 +189,8 @@ export async function loadClaimInsight(em: EntityManager, scope: SelenaDataScope
     : null
   const communicator = instanceId
     ? await loadCommunicatorReply(em, scope, instanceId, claimId)
-    : { reply: null, status: null }
+    : { reply: null, status: null, proposalId: null }
+  const openTask = instanceId ? await loadOpenTask(em, scope, instanceId) : null
   return {
     claimId,
     claimNumber: claim.claimNumber,
@@ -181,5 +205,7 @@ export async function loadClaimInsight(em: EntityManager, scope: SelenaDataScope
     ...readWorkflowInsight(context),
     reply: communicator.reply,
     replyStatus: communicator.status,
+    replyProposalId: communicator.proposalId,
+    openTask,
   }
 }

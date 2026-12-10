@@ -433,8 +433,17 @@ export const claimInsightResponseSchema = z.object({
   gateFeedback: gateFeedbackSchema.nullable(),
   reply: customerReplyProposalSchema.nullable(),
   replyStatus: z.enum(['pending', 'approved', 'rejected']).nullable(),
+  replyProposalId: z.string().uuid().nullable().optional(),
+  openTask: z.object({ id: z.string().uuid(), stepId: z.string().nullable(), taskName: z.string(), status: z.string() }).nullable().optional(),
+  viewerUserId: z.string().optional(),
 })
 
+export const claimReplyDecisionSchema = z.object({
+  verdict: z.enum(['approve', 'reject']),
+  reason: z.string().trim().max(2000).optional(),
+})
+
+export type ClaimReplyDecision = z.infer<typeof claimReplyDecisionSchema>
 
 export type ClaimInsightResponse = z.infer<typeof claimInsightResponseSchema>
 
