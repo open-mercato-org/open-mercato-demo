@@ -679,6 +679,11 @@ TODO: Fix that latter to have reference by the package names
   * {
     @apply border-border outline-ring/50;
   }
+  /* Reserve the scrollbar's space so switching between short and long views
+     (tabs, filters) does not shift the layout sideways. */
+  html {
+    scrollbar-gutter: stable;
+  }
   body {
     @apply bg-background text-foreground;
   }
