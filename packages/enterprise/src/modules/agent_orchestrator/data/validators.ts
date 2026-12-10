@@ -1261,8 +1261,19 @@ const integrityOnViolationWithoutRepair = z.enum(['drop', 'flag', 'block'])
 export const integrityNormalizeMode = z.enum(['exact', 'ws', 'nfkc_ws'])
 export type IntegrityNormalizeMode = z.infer<typeof integrityNormalizeMode>
 
+/**
+ * Optional, human-facing metadata every integrity rule may carry: a short name
+ * and a sentence on what it protects. Shown in the agent workspace; part of the
+ * declaration, so it is covered by the integrity set version like any field.
+ */
+const integrityRuleDisplayShape = {
+  label: z.string().trim().min(1).max(120).optional(),
+  description: z.string().trim().min(1).max(600).optional(),
+}
+
 export const evidenceQuoteRuleSchema = z.object({
   id: integrityRuleIdSchema,
+  ...integrityRuleDisplayShape,
   kind: z.literal('evidence_quote'),
   /** Items to check, relative to the result. */
   items: integrityPathSchema,
@@ -1286,6 +1297,7 @@ export const evidenceQuoteRuleSchema = z.object({
 
 export const referenceExistsRuleSchema = z.object({
   id: integrityRuleIdSchema,
+  ...integrityRuleDisplayShape,
   kind: z.literal('reference_exists'),
   /** The cited references (strings or `{ id, version }` objects), relative to the result. */
   ids: integrityPathSchema,
@@ -1307,6 +1319,7 @@ export const referenceExistsRuleSchema = z.object({
 
 export const toolConsultedRuleSchema = z.object({
   id: integrityRuleIdSchema,
+  ...integrityRuleDisplayShape,
   kind: z.literal('tool_consulted'),
   /** The cited values, relative to the result. */
   cites: integrityPathSchema,
@@ -1321,6 +1334,7 @@ export const toolConsultedRuleSchema = z.object({
 
 export const customIntegrityRuleSchema = z.object({
   id: integrityRuleIdSchema,
+  ...integrityRuleDisplayShape,
   kind: z.literal('custom'),
   /** Id passed to `registerIntegrityChecker`. */
   checker: z.string().min(1).max(200),
@@ -1378,6 +1392,7 @@ export const abstainOrReviewNeedsReviewSchema = z
 
 export const abstainOrReviewRuleSchema = z.object({
   id: integrityRuleIdSchema,
+  ...integrityRuleDisplayShape,
   kind: z.literal('abstain_or_review'),
   notApplicable: abstainOrReviewNotApplicableSchema.optional(),
   needsReview: abstainOrReviewNeedsReviewSchema.optional(),
