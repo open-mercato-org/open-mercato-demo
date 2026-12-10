@@ -1839,7 +1839,7 @@ function DataTableImpl<T extends RowData>({
       def: {
         id: definition.id,
         accessorFn: (row: T) => readInjectedColumnValue(row, definition.accessorKey),
-        header: t(definition.header, definition.header),
+        header: definition.headerKey ? t(definition.headerKey, definition.header) : t(definition.header, definition.header),
         cell: definition.cell as ColumnDef<T, unknown>['cell'],
         size: definition.size,
         enableSorting: definition.sortable === true,
@@ -4069,6 +4069,7 @@ function DataTableImpl<T extends RowData>({
                   const stickyClass = stickyFirstColumn && isFirstDataColumn ? ` md:sticky ${stickyFirstColumnLeftClass} md:z-10 ${stickyHeaderSurfaceClass} ${stickyLeftShadowClass}` : ''
                   const isColumnSortable = sortable && !!header.column.getCanSort?.()
                   const headerContent = header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())
+                  const headerTitle = typeof header.column.columnDef.header === 'string' ? header.column.columnDef.header : undefined
                   const headerSortState = isColumnSortable ? header.column.getIsSorted() : false
                   const headerAriaSort = headerSortState === 'asc' ? 'ascending' : headerSortState === 'desc' ? 'descending' : undefined
                   // Columns that can't be sorted (e.g. a manual "select" checkbox column) may render
@@ -4079,10 +4080,11 @@ function DataTableImpl<T extends RowData>({
                     <Button
                       variant="ghost"
                       type="button"
-                      className="h-auto p-0 has-[>svg]:px-0 font-medium cursor-pointer select-none"
+                      className="h-auto min-w-0 max-w-full p-0 has-[>svg]:px-0 font-medium cursor-pointer select-none"
                       onClick={header.column.getToggleSortingHandler()}
+                      title={headerTitle}
                     >
-                      {headerContent}
+                      <span className="min-w-0 truncate">{headerContent}</span>
                       {(() => {
                         const sortState = header.column.getIsSorted()
                         if (sortState === 'asc') return <ChevronUp className="ml-1 size-3.5 shrink-0 text-foreground" aria-hidden="true" />
@@ -4091,7 +4093,7 @@ function DataTableImpl<T extends RowData>({
                       })()}
                     </Button>
                   ) : (
-                    <div className="h-auto p-0 has-[>svg]:px-0 font-medium">{headerContent}</div>
+                    <div className="h-auto truncate p-0 has-[>svg]:px-0 font-medium" title={headerTitle}>{headerContent}</div>
                   )
                   const columnId = header.column.id
                   const sizedWidth = enableColumnResize && columnId ? columnSizing[columnId] : undefined
