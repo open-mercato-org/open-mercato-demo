@@ -5,6 +5,7 @@ import type { EntityManager } from '@mikro-orm/postgresql'
 import type { AppContainer } from '@open-mercato/shared/lib/di/container'
 import type { CacheStrategy } from '@open-mercato/cache/types'
 import type { DataEngine } from '@open-mercato/shared/lib/data/engine'
+import { Organization } from '@open-mercato/core/modules/directory/data/entities'
 import { installCustomEntitiesFromModules } from '@open-mercato/core/modules/entities/lib/install-from-ce'
 import { createAttachmentFromBuffer } from '@open-mercato/core/modules/attachments/lib/createFromBuffer'
 import {
@@ -62,6 +63,40 @@ export function resolveDatasheetDirectory(): string | null {
     path.join(process.cwd(), 'apps', 'mercato', 'src', 'modules', 'selena_demo', 'seed', 'datasheets'),
   ]
   return candidates.find((candidate) => fs.existsSync(candidate)) ?? null
+}
+
+const SELENA_LOGO_FILE = 'selena-logo.png'
+const SELENA_ORGANIZATION_ENTITY_ID = 'directory:organization'
+
+function readSelenaLogo(): Buffer {
+  const candidates = [
+    path.join(process.cwd(), 'src', 'modules', 'selena_demo', 'components', 'brand', SELENA_LOGO_FILE),
+    path.join(process.cwd(), 'apps', 'mercato', 'src', 'modules', 'selena_demo', 'components', 'brand', SELENA_LOGO_FILE),
+  ]
+  const found = candidates.find((candidate) => fs.existsSync(candidate))
+  if (!found) throw new Error('[internal] Selena demo logo not found')
+  return fs.readFileSync(found)
+}
+
+async function ensureOrganizationLogo(ctx: SeedRunContext, orgKey: SelenaOrgKey): Promise<boolean> {
+  const scope = scopeFor(ctx.tenant, orgKey)
+  const organization = await ctx.em.findOne(Organization, { id: scope.organizationId, tenant: scope.tenantId, deletedAt: null })
+  if (!organization || organization.logoUrl) return false
+  const attachment = await createAttachmentFromBuffer({
+    em: ctx.em.fork(),
+    dataEngine: ctx.container.resolve<DataEngine>('dataEngine'),
+    tenantId: scope.tenantId,
+    organizationId: scope.organizationId,
+    entityId: SELENA_ORGANIZATION_ENTITY_ID,
+    recordId: scope.organizationId,
+    fileName: SELENA_LOGO_FILE,
+    mimeType: 'image/png',
+    buffer: readSelenaLogo(),
+  })
+  organization.logoUrl = `/api/attachments/image/${encodeURIComponent(attachment.id)}`
+  organization.logoPreserveAspectRatio = true
+  await ctx.em.persist(organization).flush()
+  return true
 }
 
 export function readDatasheet(fileName: string): string {
@@ -528,6 +563,12 @@ export async function seedSelenaData(params: {
   const ctx: SeedRunContext = params
   await ensureCustomFieldDefinitions(ctx)
   ctx.log('Custom field definitions installed')
+
+  let logos = 0
+  for (const org of SELENA_ORGS) {
+    if (await ensureOrganizationLogo(ctx, org.key)) logos += 1
+  }
+  ctx.log(`Selena logo set on ${logos} organization(s)`)
 
   for (const org of SELENA_ORGS) {
     await ensureRejectionReason(ctx, org.key)

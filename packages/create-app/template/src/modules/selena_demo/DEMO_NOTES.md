@@ -126,6 +126,6 @@ Patterns taken from the BizDev demo (`feat/bizdev-pipline`, commit 04e7f2a509), 
 
 ## Selena brand theme and claim-page decisions (2026-12-10)
 
-- The Selena demo tenant gets the Selena look (navy `#0D237D`, blue accent `#2A4EEF`, Source Sans 3, 4 px corners) and the Selena logo with a chamfered navy strip in place of the Open Mercato logo; primary buttons and icon tiles get the Selena diagonal corners. Other tenants keep the default Open Mercato theme. Two injection widgets apply it (`selena-theme` on `backend:layout:top`, `selena-brand` on `backend:sidebar:top`); `globals.css` is untouched.
+- The Selena demo tenant gets the Selena look (navy `#0D237D`, blue accent `#2A4EEF`, Source Sans 3, 4 px corners) and the Selena logo as the organization logo (seeded attachment, native `logoUrl`) with a chamfered navy strip below it; primary buttons and icon tiles get the Selena diagonal corners. Other tenants keep the default Open Mercato theme. Two injection widgets apply it (`selena-theme` on `backend:layout:top`, `selena-brand` on `backend:sidebar:top`); `globals.css` is untouched.
 - The font comes from Google Fonts, so the CSP must allow it: `OM_CSP_STYLE_ORIGINS=https://fonts.googleapis.com` in `apps/mercato/.env`. Without it the theme falls back to Arial.
 - Review tasks and the drafted customer reply are approved or rejected directly on the claim page; the work inbox and Caseload are no longer needed for the demo.

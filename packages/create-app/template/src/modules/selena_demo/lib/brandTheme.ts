@@ -68,7 +68,7 @@ const THEMED = `html[${SELENA_THEME_ATTRIBUTE}="on"]`
 
 export function selenaThemeCss(): string {
   return [
-    `${THEMED} div:has(> a[href="/backend"] > img) { display: none !important; }`,
+    `${THEMED} a[href="/backend"]:has(> img[src^="/api/attachments/image/"]) > span { display: none; }`,
     `${THEMED} [data-selena-chamfer="lg"] { clip-path: ${chamfer('1rem')}; }`,
     `${THEMED} [data-selena-chamfer="sm"] { clip-path: ${chamfer('25%')}; }`,
     `${THEMED} [data-selena-chamfer="accent"] { clip-path: ${chamfer('0.5rem')}; background: var(--ring); }`,

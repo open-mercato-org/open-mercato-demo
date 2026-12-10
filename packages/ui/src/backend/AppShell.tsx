@@ -197,13 +197,18 @@ function ShellBrandLogo({
   unoptimized,
   compact = false,
   mobile = false,
+  pending = false,
 }: {
   logo?: ShellLogo
   brandName: string
   unoptimized?: boolean
   compact?: boolean
   mobile?: boolean
+  pending?: boolean
 }) {
+  if (pending) {
+    return <span className={`${mobile ? 'size-7 rounded' : 'size-10 rounded-full'} shrink-0 animate-pulse bg-muted`} aria-hidden="true" />
+  }
   const src = logo?.src ?? '/open-mercato.svg'
   const alt = logo?.alt ?? brandName
   const isCustomLogo = Boolean(logo?.src)
@@ -612,6 +617,7 @@ function AppShellBody({ productName, logo, email, canManageUpgradeActions, group
     ? chromePayload.brand.name ?? resolvedProductName
     : resolvedProductName
   const resolvedLogoBypassesOptimization = shouldBypassLogoOptimization(resolvedLogo?.src)
+  const brandPending = !isChromeReady && isChromeLoading && !brandStyle?.logo
   const [mobileOpen, setMobileOpen] = React.useState(false)
   // When the mobile drawer opens on a settings/profile route, it follows the
   // section sidebar by default. Set to 'main' to force-show the main nav even
@@ -930,8 +936,8 @@ function AppShellBody({ productName, logo, email, canManageUpgradeActions, group
               className={`flex items-center gap-3 rounded-xl transition-colors hover:bg-muted ${compact ? 'p-2 justify-center' : 'p-3'}`}
               aria-label={t('appShell.goToDashboard')}
             >
-              <ShellBrandLogo logo={resolvedLogo} brandName={resolvedBrandName} compact={compact} unoptimized={resolvedLogoBypassesOptimization} />
-              {!compact && <span className="truncate text-sm font-medium text-foreground">{resolvedBrandName}</span>}
+              <ShellBrandLogo logo={resolvedLogo} brandName={resolvedBrandName} compact={compact} unoptimized={resolvedLogoBypassesOptimization} pending={brandPending} />
+              {!compact && (brandPending ? <span className="h-4 w-24 animate-pulse rounded bg-muted" aria-hidden="true" /> : <span className="truncate text-sm font-medium text-foreground">{resolvedBrandName}</span>)}
             </Link>
           </div>
         )}
@@ -1072,8 +1078,8 @@ function AppShellBody({ productName, logo, email, canManageUpgradeActions, group
                 className={`flex items-center gap-3 rounded-xl transition-colors hover:bg-muted ${compact ? 'p-2 justify-center' : 'p-3'}`}
                 aria-label={t('appShell.goToDashboard')}
               >
-                <ShellBrandLogo logo={resolvedLogo} brandName={resolvedBrandName} compact={compact} unoptimized={resolvedLogoBypassesOptimization} />
-                {!compact && <span className="truncate text-sm font-medium text-foreground">{resolvedBrandName}</span>}
+                <ShellBrandLogo logo={resolvedLogo} brandName={resolvedBrandName} compact={compact} unoptimized={resolvedLogoBypassesOptimization} pending={brandPending} />
+                {!compact && (brandPending ? <span className="h-4 w-24 animate-pulse rounded bg-muted" aria-hidden="true" /> : <span className="truncate text-sm font-medium text-foreground">{resolvedBrandName}</span>)}
               </Link>
             </div>
           ) : null}
@@ -1138,8 +1144,8 @@ function AppShellBody({ productName, logo, email, canManageUpgradeActions, group
               className={`flex items-center gap-3 rounded-xl transition-colors hover:bg-muted ${compact ? 'p-2 justify-center' : 'p-3'}`}
               aria-label={t('appShell.goToDashboard')}
             >
-              <ShellBrandLogo logo={resolvedLogo} brandName={resolvedBrandName} compact={compact} unoptimized={resolvedLogoBypassesOptimization} />
-              {!compact && <span className="truncate text-sm font-medium text-foreground">{resolvedBrandName}</span>}
+              <ShellBrandLogo logo={resolvedLogo} brandName={resolvedBrandName} compact={compact} unoptimized={resolvedLogoBypassesOptimization} pending={brandPending} />
+              {!compact && (brandPending ? <span className="h-4 w-24 animate-pulse rounded bg-muted" aria-hidden="true" /> : <span className="truncate text-sm font-medium text-foreground">{resolvedBrandName}</span>)}
             </Link>
           </div>
         )}
@@ -1667,8 +1673,8 @@ function AppShellBody({ productName, logo, email, canManageUpgradeActions, group
           <aside className="absolute left-0 top-0 flex h-full w-[280px] max-w-[85vw] flex-col bg-background border-r shadow-lg overflow-hidden">
             <div className="shrink-0 flex items-center justify-between gap-2 border-b px-4 py-3">
               <Link href="/backend" className="flex items-center gap-2 min-w-0 text-sm font-semibold" onClick={() => setMobileOpen(false)} aria-label={t('appShell.goToDashboard')}>
-                <ShellBrandLogo logo={resolvedLogo} brandName={resolvedBrandName} mobile unoptimized={resolvedLogoBypassesOptimization} />
-                <span className="truncate">{resolvedBrandName}</span>
+                <ShellBrandLogo logo={resolvedLogo} brandName={resolvedBrandName} mobile unoptimized={resolvedLogoBypassesOptimization} pending={brandPending} />
+                {brandPending ? null : <span className="truncate">{resolvedBrandName}</span>}
               </Link>
               <IconButton variant="ghost" size="sm" onClick={() => setMobileOpen(false)} aria-label={t('appShell.closeMenu')}>
                 <X className="size-4" />
