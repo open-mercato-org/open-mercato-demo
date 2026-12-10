@@ -4,7 +4,7 @@ import { subjectLabelOf } from '../../../../components/subjectRef'
 
 export type Autonomy = 'auto' | 'review' | 'gated'
 export type Health = 'good' | 'watch' | 'poor' | 'new'
-export type Outcome = 'overridden' | 'applied' | 'pending' | 'failed'
+export type Outcome = 'overridden' | 'applied' | 'pending' | 'failed' | 'completed'
 export type WorkspaceTab = 'overview' | 'activity' | 'evaluation' | 'configuration' | 'files' | 'tokens'
 
 export type RunRow = {
@@ -14,6 +14,8 @@ export type RunRow = {
   confidence: number | null
   outcome: Outcome
   when: string | null
+  durationMs: number | null
+  tokens: number | null
 }
 
 export type AgentMetrics = {
@@ -32,6 +34,7 @@ export const outcomeVariant: Record<Outcome, 'success' | 'error' | 'neutral'> = 
   overridden: 'error',
   failed: 'error',
   pending: 'neutral',
+  completed: 'success',
 }
 
 const DISPOSED = ['approved', 'edited', 'rejected', 'auto_approved']
@@ -51,7 +54,9 @@ function asString(value: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 function asNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value)
+  return null
 }
 function asObject(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
@@ -90,8 +95,11 @@ export function buildRunRows(
     const disposition = proposal ? fieldOf(proposal, 'disposition') || 'pending' : 'pending'
     let outcome: Outcome = 'pending'
     if (run.status === 'error') outcome = 'failed'
+    else if (!proposal) outcome = run.status === 'ok' ? 'completed' : 'pending'
     else if (OVERRIDDEN.includes(disposition)) outcome = 'overridden'
     else if (disposition === 'approved' || disposition === 'auto_approved') outcome = 'applied'
+    const inputTokens = asNumber(run.input_tokens ?? run.inputTokens)
+    const outputTokens = asNumber(run.output_tokens ?? run.outputTokens)
     return {
       id: runId,
       claim: subjectLabelOf(input, runId),
@@ -100,6 +108,8 @@ export function buildRunRows(
       confidence: proposal ? asNumber(proposal.confidence) : null,
       outcome,
       when: fieldOf(run, 'created_at', 'createdAt') || null,
+      durationMs: asNumber(run.latency_ms ?? run.latencyMs),
+      tokens: inputTokens == null && outputTokens == null ? null : (inputTokens ?? 0) + (outputTokens ?? 0),
     }
   })
 }
