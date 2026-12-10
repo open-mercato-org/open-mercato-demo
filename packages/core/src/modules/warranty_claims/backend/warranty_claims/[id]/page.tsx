@@ -2009,7 +2009,9 @@ export default function WarrantyClaimDetailPage({ params }: { params?: { id?: st
                         ? t('warranty_claims.detail.actions.submit')
                         : primaryNextStatus === 'in_review' && currentStatus === 'submitted'
                           ? t('warranty_claims.list.actions.startReview')
-                          : t(`warranty_claims.status.${primaryNextStatus}`)}
+                          : primaryNextStatus === 'in_review' && (currentStatus === 'closed' || currentStatus === 'rejected')
+                            ? t('warranty_claims.detail.actions.reopen', 'Reopen')
+                            : t('warranty_claims.detail.actions.transitionTo', undefined, { status: t(`warranty_claims.status.${primaryNextStatus}`) })}
                     </Button>
                   ) : null}
                 </div>
