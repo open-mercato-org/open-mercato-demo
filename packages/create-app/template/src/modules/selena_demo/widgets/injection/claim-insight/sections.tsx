@@ -280,9 +280,9 @@ export function EvidencePanel({ insight }: { insight: ClaimInsightResponse }) {
           const groupRows = rows.filter((row) => row.group === group.key)
           if (groupRows.length === 0) return null
           return (
-            <div key={group.key} className="flex flex-col gap-2">
+            <div key={group.key} className="flex h-full flex-col gap-2">
               <span className="text-xs font-medium text-muted-foreground">{t(group.labelKey, group.fallback)}</span>
-              <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+              <ul className="flex flex-1 flex-col divide-y divide-border rounded-md border border-border">
                 {groupRows.map((row) => {
                   const source = findRowSource(row, evidence.sources)
                   return (
@@ -343,12 +343,12 @@ function MessageCard({ heading, subject, body, testId }: { heading: React.ReactN
   const [expanded, setExpanded] = React.useState(false)
   const isLong = body.length > LONG_TEXT_THRESHOLD
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-muted p-4" data-testid={testId}>
+    <div className="flex h-full min-w-0 flex-col gap-2 rounded-lg border border-border bg-muted p-4" data-testid={testId}>
       <span className="text-xs font-medium text-muted-foreground">{heading}</span>
       {subject ? <p className="text-sm font-semibold">{subject}</p> : null}
       <p className={`whitespace-pre-line text-sm leading-relaxed ${isLong && !expanded ? 'line-clamp-6' : ''}`}>{body}</p>
       {isLong ? (
-        <Button type="button" variant="link" size="sm" className="h-auto self-start p-0" onClick={() => setExpanded((value) => !value)}>
+        <Button type="button" variant="link" size="sm" className="mt-auto h-auto self-start p-0" onClick={() => setExpanded((value) => !value)}>
           {expanded ? t('selena_demo.claimInsight.message.showLess', 'Show less') : t('selena_demo.claimInsight.message.showMore', 'Show more')}
         </Button>
       ) : null}
