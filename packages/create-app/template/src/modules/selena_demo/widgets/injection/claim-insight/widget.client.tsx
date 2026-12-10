@@ -194,6 +194,7 @@ function ClaimNextStep({ insight, retrying, onRetry }: { insight: ClaimInsightRe
       />
     )
   }
+  if (next.kind === 'completed') return null
   const copy = NEXT_STEP_COPY[next.kind]
   const replyMode = isReplyApproval(insight)
   const decidedHere = !!insight.openTask || replyMode

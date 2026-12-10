@@ -86,7 +86,11 @@ export const EVIDENCE_GROUPS: ReadonlyArray<{ key: EvidenceGroup; labelKey: stri
 ]
 
 export function formatMoney(money: { amount: number; currency: string }): string {
-  return `${money.amount.toFixed(2)} ${money.currency}`
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: money.currency }).format(money.amount)
+  } catch {
+    return `${money.amount.toFixed(2)} ${money.currency}`
+  }
 }
 
 export function findRowSource(row: EvidenceRow, sources: readonly ClaimEvidenceSource[]): ClaimEvidenceSource | null {

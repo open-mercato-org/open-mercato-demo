@@ -163,6 +163,7 @@ export default function SelenaDashboardPage() {
                   data={(data?.byStatus ?? []).map((entry) => ({ status: t(`warranty_claims.status.${entry.status}`, entry.status), count: entry.count }))}
                   index="status"
                   categories={['count']}
+                  showValues
                   categoryLabels={{ count: t('selena_demo.dashboard.kpi.claims', 'Claims') }}
                   loading={loading}
                   emptyMessage={t('selena_demo.dashboard.empty', 'No claims yet.')}
@@ -172,6 +173,7 @@ export default function SelenaDashboardPage() {
                   data={countryData}
                   index="country"
                   categories={['count']}
+                  showValues
                   categoryLabels={{ count: t('selena_demo.dashboard.kpi.claims', 'Claims') }}
                   loading={loading}
                   emptyMessage={t('selena_demo.dashboard.empty', 'No claims yet.')}
