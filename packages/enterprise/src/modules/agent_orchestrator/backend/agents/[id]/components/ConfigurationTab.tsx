@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { Brain, Copy } from 'lucide-react'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { Tag } from '@open-mercato/ui/primitives/tag'
+import { SegmentedControl, SegmentedControlItem } from '@open-mercato/ui/primitives/segmented-control'
+import { MarkdownContent } from '@open-mercato/ui/backend/markdown/MarkdownContent'
 import { SectionHeader } from '@open-mercato/ui/backend/SectionHeader'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { useT, useLocale } from '@open-mercato/shared/lib/i18n/context'
@@ -25,6 +27,7 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
   const t = useT()
   const locale = useLocale()
   const defaultValue = t('agent_orchestrator.agentDetail.defaultValue', 'Default')
+  const [instructionsView, setInstructionsView] = React.useState<'read' | 'source'>('read')
 
   const copyInstructions = () => {
     if (!agent.instructions || typeof navigator === 'undefined' || !navigator.clipboard) return
@@ -38,20 +41,50 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="space-y-4">
         <section className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <SectionHeader title={t('agent_orchestrator.agentDetail.fields.instructions', 'Instructions')} />
-            <Button type="button" variant="outline" size="sm" disabled={!agent.instructions} onClick={copyInstructions}>
-              <Copy className="mr-1.5 size-3.5" />
-              {t('agent_orchestrator.agentDetail.copy', 'Copy')}
-            </Button>
+            <div className="flex items-center gap-2">
+              {agent.instructions ? (
+                <SegmentedControl
+                  size="sm"
+                  value={instructionsView}
+                  onValueChange={(value) => setInstructionsView(value === 'source' ? 'source' : 'read')}
+                  aria-label={t('agent_orchestrator.agentDetail.instructions.viewLabel', 'Instructions view')}
+                >
+                  <SegmentedControlItem value="read" data-testid="agent-instructions-read">
+                    {t('agent_orchestrator.agentDetail.instructions.read', 'Read')}
+                  </SegmentedControlItem>
+                  <SegmentedControlItem value="source" data-testid="agent-instructions-source">
+                    {t('agent_orchestrator.agentDetail.instructions.source', 'Source')}
+                  </SegmentedControlItem>
+                </SegmentedControl>
+              ) : null}
+              <Button type="button" variant="outline" size="sm" disabled={!agent.instructions} onClick={copyInstructions}>
+                <Copy className="mr-1.5 size-3.5" />
+                {t('agent_orchestrator.agentDetail.copy', 'Copy')}
+              </Button>
+            </div>
           </div>
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-4 text-sm text-foreground">
-            {agent.instructions || t('agent_orchestrator.agentDetail.defaultValue')}
-          </pre>
+          {agent.instructions && instructionsView === 'read' ? (
+            <div className="max-h-160 overflow-auto rounded-lg border border-border bg-card p-4" data-testid="agent-instructions-rendered">
+              <MarkdownContent
+                format="markdown"
+                body={agent.instructions}
+                className="text-sm leading-relaxed text-foreground [&>*]:mb-3 [&>*:last-child]:mb-0 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ul]:ml-5 [&_ul]:list-disc [&_ol]:ml-5 [&_ol]:list-decimal [&_li]:mb-1 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-xs"
+              />
+            </div>
+          ) : (
+            <pre className="max-h-160 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-4 font-mono text-xs leading-relaxed text-foreground">
+              {agent.instructions || t('agent_orchestrator.agentDetail.defaultValue')}
+            </pre>
+          )}
         </section>
 
         <section className="space-y-2">
-          <SectionHeader title={t('agent_orchestrator.agentDetail.fields.tools', 'Tools')} />
+          <SectionHeader
+            title={t('agent_orchestrator.agentDetail.fields.tools', 'Tools')}
+            count={agent.tools.length ? agent.tools.length : undefined}
+          />
           {agent.tools.length ? (
             <div className="flex flex-wrap gap-1">
               {agent.tools.map((tool) => <Tag key={tool} variant="neutral">{tool}</Tag>)}
@@ -141,7 +174,10 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
         </section>
 
         <section className="space-y-2">
-          <SectionHeader title={t('agent_orchestrator.agentDetail.fields.skills', 'Skills')} />
+          <SectionHeader
+            title={t('agent_orchestrator.agentDetail.fields.skills', 'Skills')}
+            count={agent.skillDetails.length ? agent.skillDetails.length : undefined}
+          />
           {agent.skillDetails.length ? (
             <ul className="space-y-2">
               {agent.skillDetails.map((skill) => (
