@@ -88,7 +88,7 @@ function Hero({ view }: { view: SelenaLotAlertView }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border bg-card p-5" data-testid="selena-lot-alert-hero">
       <div className="flex min-w-0 flex-1 items-start gap-4">
-        <span className={`flex size-12 shrink-0 items-center justify-center rounded-xl border ${tileClass}`}>
+        <span data-selena-chamfer="sm" className={`flex size-12 shrink-0 items-center justify-center rounded-xl border ${tileClass}`}>
           <Icon className="size-6" aria-hidden />
         </span>
         <div className="min-w-0 flex-1 space-y-2">

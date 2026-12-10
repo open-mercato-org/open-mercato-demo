@@ -32,7 +32,7 @@ function ProposalCard({ testId, icon, title, subtitle, decision, children }: Pro
     <article className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4" data-testid={testId} data-decision={decision ?? 'pending'}>
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-2.5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">{icon}</span>
+          <span data-selena-chamfer="sm" className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">{icon}</span>
           <div className="min-w-0">
             <h3 className="text-sm font-semibold leading-6">{title}</h3>
             {subtitle ? <p className="text-xs text-muted-foreground">{subtitle}</p> : null}

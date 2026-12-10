@@ -4,6 +4,7 @@
   "selena_demo.agents.claim_researcher": "Researcher (analityk)",
   "selena_demo.agents.lot_quality_actions": "Agent działań jakościowych partii",
   "selena_demo.agents.lot_quality_researcher": "Analityk jakości partii",
+  "selena_demo.brand.home": "Demo reklamacji Selena",
   "selena_demo.brand.tagline": "Reklamacje · demo AI",
   "selena_demo.brand.wordmark": "Selena",
   "selena_demo.claimAudit.backToClaim": "Wróć do reklamacji",

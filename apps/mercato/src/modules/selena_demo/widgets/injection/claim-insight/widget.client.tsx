@@ -41,7 +41,7 @@ function ClaimHero({ insight }: { insight: ClaimInsightResponse }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="flex min-w-0 items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-status-info-bg text-status-info-icon">
+        <span data-selena-chamfer="sm" className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-status-info-bg text-status-info-icon">
           <Bot className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 space-y-1.5">

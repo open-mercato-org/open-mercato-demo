@@ -60,7 +60,7 @@ function RunRow({ run }: { run: TraceRun }) {
               const label = toolLabel(tool)
               return (
                 <li key={tool} className="flex items-center gap-2 text-sm">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                  <span data-selena-chamfer="sm" className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                     <ToolIcon tool={tool} />
                   </span>
                   <span>{t(label.key, label.fallback)}</span>

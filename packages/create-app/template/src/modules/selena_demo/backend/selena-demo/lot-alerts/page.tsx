@@ -36,7 +36,7 @@ function LotAlertCard({ row }: { row: LotAlertRow }) {
         className="group flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/40"
         data-testid="selena-lot-alert-row"
       >
-        <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg border ${tileClass}`}>
+        <span data-selena-chamfer="sm" className={`flex size-10 shrink-0 items-center justify-center rounded-lg border ${tileClass}`}>
           <Icon className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1 space-y-1">

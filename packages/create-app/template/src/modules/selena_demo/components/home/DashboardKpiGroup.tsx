@@ -50,7 +50,7 @@ export function DashboardKpiGroup({ testId, title, description, kpis, loading }:
               formatValue={kpi.formatValue}
               loading={loading}
               headerAction={(
-                <span className={`flex size-8 shrink-0 items-center justify-center rounded-md ${tone.box}`}>
+                <span data-selena-chamfer="sm" className={`flex size-8 shrink-0 items-center justify-center rounded-md ${tone.box}`}>
                   <Icon className={`size-4 ${tone.icon}`} aria-hidden />
                 </span>
               )}

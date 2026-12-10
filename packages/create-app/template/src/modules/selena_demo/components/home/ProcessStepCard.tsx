@@ -28,7 +28,7 @@ export function ProcessStepCard({ step, tone, icon: Icon, title, performer, desc
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4" data-testid={testId} data-tone={tone}>
       <div className="flex items-start justify-between gap-2">
-        <span className={`flex size-9 shrink-0 items-center justify-center rounded-md ${classes.box}`}>
+        <span data-selena-chamfer="sm" className={`flex size-9 shrink-0 items-center justify-center rounded-md ${classes.box}`}>
           <Icon className={`size-5 ${classes.icon}`} aria-hidden />
         </span>
         <span className="text-xs font-semibold text-muted-foreground">{step}</span>

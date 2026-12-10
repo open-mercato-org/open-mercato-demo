@@ -59,3 +59,20 @@ const LIGHT_TOKENS: Record<string, string> = {
 export function selenaThemeTokens(dark: boolean): Record<string, string> {
   return dark ? { ...SHARED_TOKENS } : { ...SHARED_TOKENS, ...LIGHT_TOKENS }
 }
+
+function chamfer(size: string): string {
+  return `polygon(${size} 0, 100% 0, 100% calc(100% - ${size}), calc(100% - ${size}) 100%, 0 100%, 0 ${size})`
+}
+
+const THEMED = `html[${SELENA_THEME_ATTRIBUTE}="on"]`
+
+export function selenaThemeCss(): string {
+  return [
+    `${THEMED} div:has(> a[href="/backend"] > img) { display: none !important; }`,
+    `${THEMED} [data-selena-chamfer="lg"] { clip-path: ${chamfer('1rem')}; }`,
+    `${THEMED} [data-selena-chamfer="sm"] { clip-path: ${chamfer('25%')}; }`,
+    `${THEMED} [data-selena-chamfer="accent"] { clip-path: ${chamfer('0.5rem')}; background: var(--ring); }`,
+    `${THEMED} [data-slot="button"].bg-primary { border-radius: 0; clip-path: ${chamfer('0.5rem')}; }`,
+    `${THEMED} [data-slot="button"].bg-primary:focus-visible { clip-path: none; border-radius: var(--radius); }`,
+  ].join('\n')
+}

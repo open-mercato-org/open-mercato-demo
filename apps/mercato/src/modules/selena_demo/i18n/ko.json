@@ -4,6 +4,7 @@
   "selena_demo.agents.claim_researcher": "Researcher",
   "selena_demo.agents.lot_quality_actions": "Lot quality action agent",
   "selena_demo.agents.lot_quality_researcher": "Lot quality researcher",
+  "selena_demo.brand.home": "Selena 보증 클레임 데모",
   "selena_demo.brand.tagline": "보증 클레임 · AI 데모",
   "selena_demo.brand.wordmark": "Selena",
   "selena_demo.claimAudit.backToClaim": "Back to claim",
