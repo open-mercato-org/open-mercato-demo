@@ -7,7 +7,7 @@ import { StatusBadge, type StatusBadgeVariant } from '@open-mercato/ui/primitive
 import { SectionHeader } from '@open-mercato/ui/backend/SectionHeader'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import type { AgentDetailView, IntegrityRuleView } from '../../../../components/types'
-import { guardrailKindLabelKey } from '../../../../components/guardrailEvidence'
+import { guardrailKindLabelKey, humanizeRuleId } from '../../../../components/guardrailEvidence'
 
 type AgentIntegrityRulesSectionProps = {
   agent: Pick<AgentDetailView, 'integrityRules' | 'integritySetVersion'>
@@ -52,11 +52,7 @@ const EFFECT_ICON_CLASS: Record<Effect, string> = {
   abstain: 'bg-status-neutral-bg text-status-neutral-icon',
 }
 
-/** Readable fallback for a rule without a label: `quotes_match_source` → `Quotes match source`. */
-export function humanizeRuleId(id: string): string {
-  const text = id.split(/[_.-]+/).filter(Boolean).join(' ')
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : id
-}
+export { humanizeRuleId }
 
 function effectLabel(rule: IntegrityRuleView, t: ReturnType<typeof useT>): string {
   if (rule.onViolation) return t(`agent_orchestrator.agentDetail.integrity.onViolation.${rule.onViolation}`, rule.onViolation)

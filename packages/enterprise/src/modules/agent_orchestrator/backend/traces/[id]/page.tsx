@@ -900,6 +900,7 @@ export default function AgentRunTracePage({ params }: { params?: { id?: string }
                     <GuardrailsCard
                       checks={detail.guardrailChecks}
                       runId={run.id}
+                      agentId={run.agentId}
                       integrityOutcome={detail.integrityOutcome}
                       rawOutputKey={detail.rawOutputKey}
                       returnedOutput={run.output}
