@@ -684,6 +684,16 @@ TODO: Fix that latter to have reference by the package names
   html {
     scrollbar-gutter: stable;
   }
+  /* Monospace system fonts have a much taller x-height than the UI sans, so
+     ids and code looked a size larger than the text around them. Match the
+     sans x-height instead of shrinking every font-mono call site. */
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    font-size-adjust: 0.49;
+  }
   body {
     @apply bg-background text-foreground;
   }
