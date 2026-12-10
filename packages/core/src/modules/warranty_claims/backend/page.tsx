@@ -1166,14 +1166,14 @@ export default function WarrantyClaimsPage() {
                 initialSettings: {
                   columnVisibility: { claimType: false, channel: false },
                   columnSizing: {
-                    claimNumber: 112,
+                    claimNumber: 136,
                     status: 112,
-                    priority: 88,
+                    priority: 104,
                     customerName: 144,
                     orderId: 96,
                     slaDueAt: 136,
-                    assigneeUserId: 104,
-                    updatedAt: 88,
+                    assigneeUserId: 144,
+                    updatedAt: 128,
                   },
                 },
               },

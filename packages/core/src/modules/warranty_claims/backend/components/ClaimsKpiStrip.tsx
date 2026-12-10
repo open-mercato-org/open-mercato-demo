@@ -80,6 +80,8 @@ function KpiItem({ icon: Icon, label, description, value, detail, onClick }: Kpi
   )
 }
 
+const NO_DATA = '—'
+
 export function ClaimsKpiStrip({
   stats,
   isLoading,
@@ -147,21 +149,21 @@ export function ClaimsKpiStrip({
         icon={History}
         label={t('warranty_claims.kpi.avgResolutionDays', 'Avg resolution')}
         description={t('warranty_claims.kpi.last30d', 'Last 30 days')}
-        value={stats.avgResolutionDays === null ? t('warranty_claims.common.noValue') : t('warranty_claims.kpi.daysShort', '{count}d', { count: formatNumber(stats.avgResolutionDays, { maximumFractionDigits: 1 }) })}
+        value={stats.avgResolutionDays === null ? NO_DATA : t('warranty_claims.kpi.daysShort', '{count}d', { count: formatNumber(stats.avgResolutionDays, { maximumFractionDigits: 1 }) })}
         detail={t('warranty_claims.kpi.avgResolution.resolved', '{count} claims resolved', { count: formatNumber(stats.resolvedLast30d) })}
       />
       <KpiItem
         icon={BadgeCheck}
         label={t('warranty_claims.kpi.approvalRate', 'Approval rate')}
         description={t('warranty_claims.kpi.last30d', 'Last 30 days')}
-        value={stats.approvalRatePct === null ? t('warranty_claims.common.noValue') : `${formatNumber(stats.approvalRatePct)}%`}
+        value={stats.approvalRatePct === null ? NO_DATA : `${formatNumber(stats.approvalRatePct)}%`}
         detail={approvedCount === null ? undefined : t('warranty_claims.kpi.approvalRate.approved', '{count} claims approved', { count: formatNumber(approvedCount) })}
       />
       <KpiItem
         icon={CreditCard}
         label={t('warranty_claims.kpi.recovered', 'Recovered')}
         description={t('warranty_claims.kpi.recovered.description', 'From vendors')}
-        value={recoveredLabel ?? t('warranty_claims.common.noValue')}
+        value={recoveredLabel ?? NO_DATA}
         detail={recovered ? `${recovered.currencyCode ?? ''} ${t('warranty_claims.kpi.last30d', 'Last 30 days')}`.trim() : recoveredDescription}
       />
     </div>
