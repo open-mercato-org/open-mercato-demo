@@ -20,17 +20,43 @@ type SelenaIntegrityRule = {
   integrityRuleId: string
   checkerId: string
   onViolation: IntegrityEffect
+  label: string
+  description: string
 }
 
 export const SELENA_INTEGRITY_RULES: readonly SelenaIntegrityRule[] = [
-  { gateRuleId: 'R1', integrityRuleId: 'selena_r1_accepted_without_lot', checkerId: 'selena_demo.gate_r1', onViolation: 'block' },
-  { gateRuleId: 'R2', integrityRuleId: 'selena_r2_value_over_2000_eur', checkerId: 'selena_demo.gate_r2', onViolation: 'flag' },
-  { gateRuleId: 'R3', integrityRuleId: 'selena_r3_strategic_customer', checkerId: 'selena_demo.gate_r3', onViolation: 'flag' },
-  { gateRuleId: 'R4', integrityRuleId: 'selena_r4_confidence_below_0_75', checkerId: 'selena_demo.gate_r4', onViolation: 'flag' },
-  { gateRuleId: 'R5', integrityRuleId: 'selena_r5_credit_note_needs_human', checkerId: 'selena_demo.gate_r5', onViolation: 'flag' },
-  { gateRuleId: 'R6', integrityRuleId: 'selena_r6_goodwill_over_10_pct', checkerId: 'selena_demo.gate_r6_communicator', onViolation: 'flag' },
-  { gateRuleId: 'R7', integrityRuleId: 'selena_r7_rejection_contradicts_temperature', checkerId: 'selena_demo.gate_r7', onViolation: 'block' },
-  { gateRuleId: 'R9', integrityRuleId: 'selena_r9_lot_quality_alert_active', checkerId: 'selena_demo.gate_r9', onViolation: 'flag' },
+  { gateRuleId: 'R1', integrityRuleId: 'selena_r1_accepted_without_lot', checkerId: 'selena_demo.gate_r1', onViolation: 'block',
+    label: 'No acceptance without a lot number',
+    description: 'An accepted claim must name the production lot; without it the decision cannot be traced, so the run is blocked.',
+  },
+  { gateRuleId: 'R2', integrityRuleId: 'selena_r2_value_over_2000_eur', checkerId: 'selena_demo.gate_r2', onViolation: 'flag',
+    label: 'Claims over 2,000 EUR need the quality manager',
+    description: 'When the claimed value exceeds 2,000 EUR the proposal goes to the quality manager for review.',
+  },
+  { gateRuleId: 'R3', integrityRuleId: 'selena_r3_strategic_customer', checkerId: 'selena_demo.gate_r3', onViolation: 'flag',
+    label: 'Strategic customers get a human review',
+    description: 'Any proposal for a customer in the strategic segment is reviewed by the quality manager.',
+  },
+  { gateRuleId: 'R4', integrityRuleId: 'selena_r4_confidence_below_0_75', checkerId: 'selena_demo.gate_r4', onViolation: 'flag',
+    label: 'Low confidence goes to a technical advisor',
+    description: 'A proposal with confidence below 0.75 is routed to a technical advisor instead of being applied.',
+  },
+  { gateRuleId: 'R5', integrityRuleId: 'selena_r5_credit_note_needs_human', checkerId: 'selena_demo.gate_r5', onViolation: 'flag',
+    label: 'Credit notes need a person',
+    description: 'A proposal that suggests a credit note is never applied automatically; the quality manager approves it.',
+  },
+  { gateRuleId: 'R6', integrityRuleId: 'selena_r6_goodwill_over_10_pct', checkerId: 'selena_demo.gate_r6_communicator', onViolation: 'flag',
+    label: 'Goodwill over 10% needs approval',
+    description: 'A goodwill discount above 10% in the customer reply is held for the quality manager.',
+  },
+  { gateRuleId: 'R7', integrityRuleId: 'selena_r7_rejection_contradicts_temperature', checkerId: 'selena_demo.gate_r7', onViolation: 'block',
+    label: 'No rejection that contradicts the temperature',
+    description: "Rejecting a claim as an application error is blocked when the installation temperature was within the product's range.",
+  },
+  { gateRuleId: 'R9', integrityRuleId: 'selena_r9_lot_quality_alert_active', checkerId: 'selena_demo.gate_r9', onViolation: 'flag',
+    label: 'Active lot quality alert holds the claim',
+    description: "When the claim's lot has an open quality alert, the proposal is held for review rather than closed.",
+  },
 ]
 
 export const SELENA_DECIDER_INTEGRITY_GATE_RULES: readonly SelenaGateRuleId[] = ['R1', 'R2', 'R3', 'R4', 'R5', 'R7', 'R9']
@@ -102,6 +128,8 @@ export function buildSelenaIntegrityRules(gateRuleIds: readonly SelenaGateRuleId
   return SELENA_INTEGRITY_RULES.filter((rule) => gateRuleIds.includes(rule.gateRuleId)).map((rule) => ({
     id: rule.integrityRuleId,
     kind: 'custom' as const,
+    label: rule.label,
+    description: rule.description,
     checker: rule.checkerId,
     onViolation: rule.onViolation,
   }))
