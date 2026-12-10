@@ -3,6 +3,7 @@ import type { AwilixContainer } from 'awilix'
 import type { CommandBus, CommandRuntimeContext } from '@open-mercato/shared/lib/commands'
 import {
   SELENA_CUSTOMER_REPLY_ACTION,
+  claimEvidenceSchema,
   customerReplyRecordInputSchema,
   type ClaimEvidence,
   type ClaimDispositionProposal,
@@ -15,7 +16,7 @@ import {
 import { SELENA_REJECTION_REASON_APPLICATION_ERROR } from './constants'
 import { queryFirst, queryRows, readStringColumn } from './db'
 import { SELENA_INTEGRITY_RULES } from './gate/integrityCheckers'
-import { evaluateGate, SELENA_ACTIVE_GATE_RULES } from './gate/rules'
+import { assessTemperature, evaluateGate, SELENA_ACTIVE_GATE_RULES, type TemperatureAssessment } from './gate/rules'
 
 export const SELENA_DECIDER_AGENT_ID = 'selena_demo.claim_decider'
 export const SELENA_RESEARCHER_AGENT_ID = 'selena_demo.claim_researcher'
@@ -118,14 +119,18 @@ export async function applyDisposition(
 export function buildPrepareResult(params: {
   customerSegment: 'standard' | 'strategic' | null
   forceWrongProposal: boolean
+  lotAlertActive?: boolean
+  evidence?: unknown
 }): GatePrepareResult {
+  const evidence = claimEvidenceSchema.safeParse(params.evidence)
   return {
     customerSegment: params.customerSegment,
-    lotAlertActive: false,
+    lotAlertActive: params.lotAlertActive ?? false,
     forceWrongProposal: params.forceWrongProposal,
     gateFeedback: null,
     attempt: 0,
     blockRoute: null,
+    temperatureAssessment: assessTemperature(evidence.success ? evidence.data : null),
   }
 }
 
@@ -138,6 +143,7 @@ export function buildBlockResult(params: {
   previousAttempt: number
   customerSegment: 'standard' | 'strategic' | null
   lotAlertActive: boolean
+  temperatureAssessment?: TemperatureAssessment
 }): GatePrepareResult {
   const attempt = params.previousAttempt + 1
   const ruleIds = Array.from(
@@ -150,6 +156,7 @@ export function buildBlockResult(params: {
     gateFeedback: { ruleIds, attempt },
     attempt,
     blockRoute: attempt >= SELENA_MAX_DECIDER_ATTEMPTS ? 'manual' : 'retry',
+    temperatureAssessment: params.temperatureAssessment ?? 'unknown',
   }
 }
 

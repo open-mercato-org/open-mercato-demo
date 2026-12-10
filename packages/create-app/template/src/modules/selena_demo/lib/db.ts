@@ -32,3 +32,10 @@ export function readStringColumn(row: Record<string, unknown> | null, column: st
   if (value instanceof Date) return value.toISOString()
   return null
 }
+
+export function readIsoTimestampColumn(row: Record<string, unknown> | null, column: string): string | null {
+  const raw = readStringColumn(row, column)
+  if (!raw) return null
+  const parsed = new Date(raw)
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+}

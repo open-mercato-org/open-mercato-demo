@@ -12,6 +12,7 @@ export type SelenaRouteContext = {
   tenantId: string
   userId: string
   selectedOrganizationId: string | null
+  organizationIds: string[] | null
 }
 
 export async function resolveSelenaRouteContext(
@@ -31,5 +32,6 @@ export async function resolveSelenaRouteContext(
     tenantId: auth.tenantId,
     userId: auth.sub,
     selectedOrganizationId: scope?.selectedId ?? auth.orgId ?? null,
+    organizationIds: scope?.filterIds ?? null,
   }
 }

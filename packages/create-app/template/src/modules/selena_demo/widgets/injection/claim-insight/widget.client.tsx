@@ -235,7 +235,14 @@ export default function ClaimInsightWidget({ context }: InjectionWidgetComponent
   return (
     <Card className="mb-4" data-testid="selena-claim-insight">
       <CardHeader className="gap-3">
-        <CardTitle className="text-base">{t('selena_demo.claimInsight.title', 'Claim handling (AI + gate)')}</CardTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-base">{t('selena_demo.claimInsight.title', 'Claim handling (AI + gate)')}</CardTitle>
+          <Button asChild variant="outline" size="sm">
+            <a href={`/backend/selena-demo/claims/${claimId}`} data-testid="selena-claim-audit-link">
+              {t('selena_demo.claimInsight.openAudit', 'Agent traces and audit')}
+            </a>
+          </Button>
+        </div>
         <MilestoneBar insight={insight} />
       </CardHeader>
       <CardContent className="flex flex-col gap-6">

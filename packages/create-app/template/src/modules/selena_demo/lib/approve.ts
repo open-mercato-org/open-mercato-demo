@@ -4,13 +4,16 @@ import type { CommandBus, CommandRuntimeContext } from '@open-mercato/shared/lib
 import type { TaskHandlerService } from '@open-mercato/core/modules/workflows/lib/task-handler'
 import { findWithDecryption } from '@open-mercato/shared/lib/encryption/find'
 import { AgentProposal } from '@open-mercato/enterprise/modules/agent_orchestrator/data/entities'
-import { claimDispositionProposalSchema, type SelenaFixtureId } from '../data/validators'
+import { claimDispositionProposalSchema, type LotAlertDecisionKey, type SelenaFixtureId } from '../data/validators'
 import { SELENA_CLAIM_WORKFLOW_IDS, SELENA_DEMO_USERS, SELENA_ROLE_QUALITY_MANAGER, SELENA_ROLE_TECHNICAL_ADVISOR } from './constants'
 import { queryFirst, readStringColumn } from './db'
 import { findUserIdByEmail } from './seedTenant'
 import { SELENA_COMMUNICATOR_AGENT_ID } from './workflowCommands'
+import { readLotAlert } from './lotAlerts'
 
 export type SelenaApprovalVerdict = 'approve' | 'reject'
+
+const SELENA_QM_STEP_IDS = new Set(['qm_review', 'remedy_qm_review'])
 
 export type SelenaApprovalResult =
   | { kind: 'task'; stepId: string; taskId: string; verdict: SelenaApprovalVerdict }
@@ -103,11 +106,11 @@ async function completeReviewTask(target: ApprovalTarget): Promise<SelenaApprova
   const taskId = readStringColumn(taskRow, 'id')
   if (!taskId) return null
   const stepId = readStringColumn(taskRow, 'step_id') ?? 'unknown'
-  const role = stepId === 'qm_review' ? SELENA_ROLE_QUALITY_MANAGER : SELENA_ROLE_TECHNICAL_ADVISOR
+  const role = SELENA_QM_STEP_IDS.has(stepId) ? SELENA_ROLE_QUALITY_MANAGER : SELENA_ROLE_TECHNICAL_ADVISOR
   const userId = await findUserIdForRole(em, scope.tenantId, role)
   if (!userId) return { kind: 'nothing', reason: `no demo user with role ${role}` }
   const decision = claimDispositionProposalSchema.safeParse(context?.decision)
-  const formData: Record<string, string> = { approval: verdict }
+  const formData: Record<string, string> = stepId === 'remedy_qm_review' ? { remedyApproval: verdict } : { approval: verdict }
   if (stepId === 'manual_review') formData.manualStatus = decision.success ? decision.data.proposedStatus : 'need_more_info'
   const taskHandler = container.resolve<TaskHandlerService>('taskHandler')
   await taskHandler.completeUserTask(em.fork(), container, { taskId, formData, userId, scope })
@@ -146,4 +149,41 @@ export async function approveSelenaClaimStep(params: {
     (await disposeCommunicatorProposal(target)) ??
     (await completeReviewTask(target)) ?? { kind: 'nothing', reason: 'no pending task or proposal' }
   )
+}
+
+export type SelenaLotAlertApprovalResult =
+  | { kind: 'task'; taskId: string; decisions: Record<LotAlertDecisionKey, SelenaApprovalVerdict> }
+  | { kind: 'nothing'; reason: string }
+
+export async function approveSelenaLotAlert(params: {
+  em: EntityManager
+  container: AwilixContainer
+  tenantId: string
+  lotNumber: string
+  decisions: Record<LotAlertDecisionKey, SelenaApprovalVerdict>
+}): Promise<SelenaLotAlertApprovalResult> {
+  const { em, container, tenantId, lotNumber, decisions } = params
+  const alert = await readLotAlert(em, tenantId, lotNumber)
+  if (!alert) return { kind: 'nothing', reason: 'lot alert not found' }
+  if (!alert.workflowInstanceId) return { kind: 'nothing', reason: 'lot alert workflow has not started yet' }
+  const taskRow = await queryFirst<Record<string, unknown>>(
+    em,
+    `select id, organization_id from user_tasks
+      where tenant_id = ? and workflow_instance_id = ? and status in ('PENDING', 'IN_PROGRESS')
+      order by created_at desc limit 1`,
+    [tenantId, alert.workflowInstanceId],
+  )
+  const taskId = readStringColumn(taskRow, 'id')
+  const organizationId = readStringColumn(taskRow, 'organization_id')
+  if (!taskId || !organizationId) return { kind: 'nothing', reason: 'no pending QA decision task' }
+  const userId = await findUserIdForRole(em, tenantId, SELENA_ROLE_QUALITY_MANAGER)
+  if (!userId) return { kind: 'nothing', reason: `no demo user with role ${SELENA_ROLE_QUALITY_MANAGER}` }
+  const taskHandler = container.resolve<TaskHandlerService>('taskHandler')
+  await taskHandler.completeUserTask(em.fork(), container, {
+    taskId,
+    formData: { ...decisions },
+    userId,
+    scope: { tenantId, organizationId },
+  })
+  return { kind: 'task', taskId, decisions }
 }

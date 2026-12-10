@@ -15,6 +15,7 @@ import {
 } from '../data/validators'
 import { readCustomerSegment } from '../lib/claimData'
 import { readSelenaDemoSettings } from '../lib/settings'
+import { isLotAlertActive, listClaimLotNumbers } from '../lib/lotAlerts'
 import {
   applyDisposition,
   buildBlockResult,
@@ -69,7 +70,16 @@ const gatePrepareCommand: CommandHandler<unknown, GatePrepareResult> = {
     const claim = await readClaimStatus(em, scope, input.claimId)
     const customerSegment = await readCustomerSegment(em, scope.tenantId, claim?.customerId ?? null)
     const settings = await readSelenaDemoSettings(ctx.container, scope.tenantId)
-    return buildPrepareResult({ customerSegment, forceWrongProposal: settings.forceWrongProposal })
+    let lotAlertActive = false
+    for (const lotNumber of await listClaimLotNumbers(em, scope.tenantId, input.claimId)) {
+      if (await isLotAlertActive(em, scope.tenantId, lotNumber)) lotAlertActive = true
+    }
+    return buildPrepareResult({
+      customerSegment,
+      forceWrongProposal: settings.forceWrongProposal,
+      lotAlertActive,
+      evidence: input.evidence,
+    })
   },
 }
 
@@ -100,6 +110,7 @@ const gateRecordBlockCommand: CommandHandler<unknown, GatePrepareResult> = {
       previousAttempt: input.attempt,
       customerSegment: input.customerSegment ?? null,
       lotAlertActive: input.lotAlertActive ?? false,
+      temperatureAssessment: input.temperatureAssessment ?? 'unknown',
     })
   },
 }

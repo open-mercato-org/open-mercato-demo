@@ -1,4 +1,5 @@
 import type { EntityManager } from '@mikro-orm/postgresql'
+import { z } from 'zod'
 import type { ModuleCli } from '@open-mercato/shared/modules/registry'
 import { getCliModules } from '@open-mercato/shared/modules/registry'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
@@ -7,11 +8,16 @@ import { resolveSelenaDemoPasswords, SelenaDemoPasswordsMissingError } from './l
 import { ensureSelenaTenant, findSelenaOrgIds, findSelenaTenantId } from './lib/seedTenant'
 import { seedSelenaData } from './lib/seedData'
 import { seedSelenaClaimProcess } from './lib/seedProcess'
+import { seedSelenaHistory } from './lib/seedHistory'
 import { resetSelenaTenantData } from './lib/reset'
 import { collectSelenaStatus } from './lib/status'
 import { receiveSelenaInboundEmail } from './lib/inbound'
-import { approveSelenaClaimStep } from './lib/approve'
-import { selenaFixtureIdSchema, SELENA_FIXTURE_IDS } from './data/validators'
+import { approveSelenaClaimStep, approveSelenaLotAlert } from './lib/approve'
+import { listLotAlerts } from './lib/lotAlerts'
+import { retryFailedSelenaWorkflows } from './lib/retry'
+import { readSelenaDemoSettings, writeSelenaDemoSettings } from './lib/settings'
+import { LOT_ALERT_DECISION_KEYS, selenaFixtureIdSchema, SELENA_FIXTURE_IDS } from './data/validators'
+import { SETTING_KEYS, parseLotAlertDecisions, parseSettingAssignments } from './lib/cliArgs'
 import { SELENA_PRIMARY_ORG_KEY, SELENA_TENANT_NAME } from './lib/constants'
 
 function log(message: string): void {
@@ -25,6 +31,7 @@ async function runSeed(): Promise<void> {
   const tenant = await ensureSelenaTenant({ em, container, modules: getCliModules(), passwords, log })
   await seedSelenaData({ em, container, tenant, log })
   await seedSelenaClaimProcess({ em, container, tenant, log })
+  await seedSelenaHistory({ em, container, tenant, log })
   await container.resolve<RbacService>('rbacService').invalidateTenantCache(tenant.tenantId)
   log(`Seed complete for tenant ${tenant.tenantId}`)
 }
@@ -122,7 +129,7 @@ const inject: ModuleCli = {
       fallbackOrganizationId: orgIds[SELENA_PRIMARY_ORG_KEY] ?? null,
       input: { fixtureId: parsed.data },
     })
-    log(`${parsed.data}: claim ${result.claimNumber ?? result.claimId} ${result.created ? 'created and submitted' : 'already exists'}`)
+    log(`${parsed.data}: claim ${result.claimNumber ?? result.claimId} ${result.created ? 'created and submitted' : 'already exists'}; process ${result.processInstanceId ?? 'not started yet'}`)
   },
 }
 
@@ -156,4 +163,84 @@ const approve: ModuleCli = {
   },
 }
 
-export default [seed, reset, status, inject, approve]
+const settings: ModuleCli = {
+  command: 'settings',
+  help: `Show or change demo settings: yarn mercato selena_demo settings [${SETTING_KEYS.map((key) => `${key}=<value>`).join(' ')}]`,
+  async run(argv) {
+    const container = await createRequestContainer()
+    const em = container.resolve<EntityManager>('em')
+    const tenantId = await requireTenantId(em)
+    if (!tenantId) return
+    if (argv.length === 0) {
+      log(JSON.stringify(await readSelenaDemoSettings(container, tenantId)))
+      return
+    }
+    const patch = parseSettingAssignments(argv)
+    if (!patch) {
+      console.error(`[selena_demo] Usage: yarn mercato selena_demo settings [${SETTING_KEYS.map((key) => `${key}=<value>`).join(' ')}]`)
+      process.exitCode = 2
+      return
+    }
+    log(JSON.stringify(await writeSelenaDemoSettings(container, tenantId, patch)))
+  },
+}
+
+const alerts: ModuleCli = {
+  command: 'alerts',
+  help: 'List lot quality alerts and their status.',
+  async run() {
+    const container = await createRequestContainer()
+    const em = container.resolve<EntityManager>('em')
+    const tenantId = await requireTenantId(em)
+    if (!tenantId) return
+    const items = await listLotAlerts(em, tenantId)
+    if (items.length === 0) log('No lot quality alerts')
+    for (const alert of items) {
+      log(`${alert.lotNumber} ${alert.status} claims=${alert.claimIds.length} countries=${alert.countries.join(',')} workflow=${alert.workflowInstanceId ?? '-'} decisions=${alert.decisions ? JSON.stringify(alert.decisions) : '-'}`)
+    }
+  },
+}
+
+const approveAlert: ModuleCli = {
+  command: 'approve-alert',
+  help: `Complete the QA decision of a lot quality alert as the quality manager: yarn mercato selena_demo approve-alert <lot> [--reject | ${LOT_ALERT_DECISION_KEYS.map((key) => `--reject-${key}`).join(' | ')}]`,
+  async run(argv) {
+    const lotNumber = argv[0]
+    if (!lotNumber || lotNumber.startsWith('--')) {
+      console.error('[selena_demo] Usage: yarn mercato selena_demo approve-alert <lot> [--reject]')
+      process.exitCode = 2
+      return
+    }
+    const container = await createRequestContainer()
+    const em = container.resolve<EntityManager>('em')
+    const tenantId = await requireTenantId(em)
+    if (!tenantId) return
+    const result = await approveSelenaLotAlert({ em, container, tenantId, lotNumber, decisions: parseLotAlertDecisions(argv.slice(1)) })
+    if (result.kind === 'task') log(`${lotNumber}: QA decision task ${result.taskId} completed ${JSON.stringify(result.decisions)}`)
+    else {
+      log(`${lotNumber}: nothing to approve (${result.reason})`)
+      process.exitCode = 1
+    }
+  },
+}
+
+const retry: ModuleCli = {
+  command: 'retry',
+  help: 'Retry every FAILED demo workflow run, or replay the current step of one run stuck after an agent step: retry [workflowInstanceId]',
+  async run(argv) {
+    const container = await createRequestContainer()
+    const em = container.resolve<EntityManager>('em')
+    const tenantId = await requireTenantId(em)
+    if (!tenantId) return
+    const instanceId = argv.find((arg) => !arg.startsWith('--'))
+    if (instanceId && !z.string().uuid().safeParse(instanceId).success) {
+      console.error('[selena_demo] retry expects a workflow instance UUID')
+      return
+    }
+    const results = await retryFailedSelenaWorkflows({ em, container, tenantId, instanceId })
+    if (results.length === 0) log(instanceId ? 'Run not found or not retryable (it waits for a task or proposal)' : 'No failed demo workflow runs')
+    for (const result of results) log(`${result.workflowId} ${result.instanceId}: ${result.status}`)
+  },
+}
+
+export default [seed, reset, status, inject, approve, settings, alerts, approveAlert, retry]

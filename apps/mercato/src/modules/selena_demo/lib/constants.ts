@@ -93,6 +93,15 @@ export const SELENA_OWN_WORKFLOW_COMMANDS = [
   { commandId: 'selena_demo.gate.record_block', labelKey: 'selena_demo.workflow.commands.gateRecordBlock' },
   { commandId: 'selena_demo.claim.apply_disposition', labelKey: 'selena_demo.workflow.commands.applyDisposition' },
   { commandId: 'selena_demo.customer_reply.record', labelKey: 'selena_demo.workflow.commands.recordReply' },
+  { commandId: 'selena_demo.remedy.gate', labelKey: 'selena_demo.workflow.commands.remedyGate' },
+  { commandId: 'selena_demo.remedy.execute', labelKey: 'selena_demo.workflow.commands.remedyExecute' },
+  { commandId: 'selena_demo.goodwill.grant', labelKey: 'selena_demo.workflow.commands.goodwillGrant' },
+  { commandId: 'selena_demo.credit_note.create', labelKey: 'selena_demo.workflow.commands.creditNote' },
+  { commandId: 'selena_demo.replacement_order.create', labelKey: 'selena_demo.workflow.commands.replacementOrder' },
+  { commandId: 'selena_demo.task.create', labelKey: 'selena_demo.workflow.commands.taskCreate' },
+  { commandId: 'selena_demo.claim.closure_check', labelKey: 'selena_demo.workflow.commands.closureCheck' },
+  { commandId: 'selena_demo.lot_alert.start', labelKey: 'selena_demo.workflow.commands.lotAlertStart' },
+  { commandId: 'selena_demo.lot_alert.execute', labelKey: 'selena_demo.workflow.commands.lotAlertExecute' },
 ] as const
 
 export const SELENA_OWN_WORKFLOW_COMMAND_FEATURES = ['selena_demo.claims.process'] as const
@@ -119,6 +128,10 @@ export const SELENA_CLAIM_WORKFLOW_IDS: readonly string[] = SELENA_ORGS.map((org
 
 export const SELENA_CLAIM_PROCESS_NAME = 'Selena claim handling'
 
+export const SELENA_LOT_ALERT_WORKFLOW_ID = 'selena_demo_lot_quality_alert'
+
+export const SELENA_LOT_ALERT_PROCESS_NAME = 'Selena lot quality alert'
+
 export const SELENA_CLAIM_WORKFLOW_GRANTED_FEATURES = [
   'selena_demo.view',
   'selena_demo.claims.process',
@@ -131,4 +144,9 @@ export const SELENA_CLAIM_WORKFLOW_GRANTED_FEATURES = [
   'wms.view',
   'attachments.view',
   'agent_orchestrator.agents.view',
+] as const
+
+export const SELENA_LOT_ALERT_WORKFLOW_GRANTED_FEATURES = [
+  ...SELENA_CLAIM_WORKFLOW_GRANTED_FEATURES,
+  'wms.manage_inventory',
 ] as const

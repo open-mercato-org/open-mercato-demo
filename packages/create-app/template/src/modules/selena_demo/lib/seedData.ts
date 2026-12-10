@@ -391,6 +391,14 @@ async function findOrderId(ctx: SeedRunContext, scope: SelenaScope, orderNumber:
   return readStringColumn(row, 'id')
 }
 
+async function linkInvoiceToOrder(ctx: SeedRunContext, scope: SelenaScope, invoiceNumber: string, orderId: string): Promise<void> {
+  await ctx.em.getConnection().execute(
+    `update sales_invoices set order_id = ?
+      where tenant_id = ? and organization_id = ? and invoice_number = ? and deleted_at is null and order_id is null`,
+    [orderId, scope.tenantId, scope.organizationId, invoiceNumber],
+  )
+}
+
 export type InvoiceLineAmounts = {
   sku: string
   name: string
@@ -433,7 +441,11 @@ async function ensureInvoice(
   const customerEntityId = customerIds.get(invoice.customerKey)
   if (!customer || !customerEntityId) throw new Error(`[internal] Unknown customer ${invoice.customerKey}`)
   const scope = scopeFor(ctx.tenant, customer.orgKey)
-  if (await findInvoiceId(ctx, scope, invoice.invoiceNumber)) return
+  if (await findInvoiceId(ctx, scope, invoice.invoiceNumber)) {
+    const existingOrderId = await findOrderId(ctx, scope, invoice.orderNumber)
+    if (existingOrderId) await linkInvoiceToOrder(ctx, scope, invoice.invoiceNumber, existingOrderId)
+    return
+  }
   const taxRate = ORG_TAX_RATES[customer.orgKey]
   const lines = buildInvoiceLineAmounts(invoice, taxRate)
   const subtotalNet = roundMoney(lines.reduce((sum, line) => sum + line.totalNet, 0))
@@ -504,6 +516,7 @@ async function ensureInvoice(
     grandTotalGrossAmount: grandGross,
     outstandingAmount: grandGross,
   })
+  await linkInvoiceToOrder(ctx, scope, invoice.invoiceNumber, orderId)
 }
 
 export async function seedSelenaData(params: {

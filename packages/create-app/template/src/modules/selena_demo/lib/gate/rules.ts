@@ -16,7 +16,9 @@ export const SELENA_GATE_THRESHOLDS = {
   maxGoodwillDiscountPct: 10,
 } as const
 
-export const SELENA_ACTIVE_GATE_RULES: readonly SelenaGateRuleId[] = ['R2', 'R3', 'R4', 'R7', 'R8']
+export const SELENA_ACTIVE_GATE_RULES: readonly SelenaGateRuleId[] = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9']
+
+export const SELENA_REMEDY_GATE_RULES: readonly SelenaGateRuleId[] = ['R5', 'R6']
 
 export type SelenaCustomerSegment = 'standard' | 'strategic'
 
@@ -170,4 +172,57 @@ export function evaluateGate(
   const results = evaluateAllRules(input, ruleIds)
   const fired = results.filter((result) => result.fired)
   return { route: resolveGateRoute(fired, settings.autoExecute), fired, autoExecute: settings.autoExecute }
+}
+
+export function maxGoodwillDiscountPct(discounts: readonly number[]): number | null {
+  const finite = discounts.filter((value) => Number.isFinite(value))
+  return finite.length > 0 ? Math.max(...finite) : null
+}
+
+export function evaluateRemedyGate(params: {
+  goodwillDiscountPct: number | null
+  hasCreditNote: boolean
+  remedyAlreadyApprovedByQualityManager: boolean
+}): { route: 'execute' | 'quality_manager'; fired: GateRuleResult[] } {
+  const r6 = ruleR6ForDiscount(params.goodwillDiscountPct)
+  const r5: GateRuleResult = {
+    ruleId: 'R5',
+    fired: params.hasCreditNote,
+    effect: 'quality_manager',
+    reasonCode: 'r5_credit_note',
+    facts: { creditNoteProposed: params.hasCreditNote, qualityManagerApprovedDecision: params.remedyAlreadyApprovedByQualityManager },
+  }
+  const fired = [r5, r6].filter((result) => result.fired)
+  const needsQualityManager = r6.fired || (r5.fired && !params.remedyAlreadyApprovedByQualityManager)
+  return { route: needsQualityManager ? 'quality_manager' : 'execute', fired }
+}
+
+const EMPTY_EVIDENCE: ClaimEvidence = {
+  language: 'pl',
+  customerId: 'n/a',
+  invoiceId: null,
+  sku: 'n/a',
+  lotNumber: null,
+  installationDate: null,
+  installationCity: null,
+  ambientTempC: null,
+  productTempRange: { minC: 0, maxC: 0 },
+  symptoms: [],
+  otherClaimsSameLot: 0,
+  claimValue: { amount: 0, currency: 'EUR' },
+  missingData: [],
+  sources: [],
+}
+
+export function ruleR6ForDiscount(goodwillDiscountPct: number | null): GateRuleResult {
+  return ruleR6({ evidence: EMPTY_EVIDENCE, proposal: null, customerSegment: null, goodwillDiscountPct, lotAlertActive: false })
+}
+
+export type TemperatureAssessment = 'below_range' | 'within_range' | 'above_range' | 'unknown'
+
+export function assessTemperature(evidence: Pick<ClaimEvidence, 'ambientTempC' | 'productTempRange'> | null): TemperatureAssessment {
+  if (!evidence || evidence.ambientTempC === null) return 'unknown'
+  if (evidence.ambientTempC < evidence.productTempRange.minC) return 'below_range'
+  if (evidence.ambientTempC > evidence.productTempRange.maxC) return 'above_range'
+  return 'within_range'
 }

@@ -6,6 +6,7 @@ import {
   SELENA_RESEARCHER_AGENT_ID,
 } from './workflowCommands'
 import { SELENA_PROPOSED_STATUSES } from '../data/validators'
+import { SELENA_AWAIT_QA_STEP_ID, SELENA_LOT_ALERT_SIGNAL } from './lotAlertSignals'
 
 export const SELENA_AGENT_SIGNAL = 'agent_orchestrator.proposal.ready'
 
@@ -27,6 +28,15 @@ const REVIEW_FORM = {
   required: ['approval'],
   properties: {
     approval: { type: 'string', enum: ['approve', 'reject'], title: 'Approval' },
+    comments: { type: 'string', title: 'Comments' },
+  },
+}
+
+const REMEDY_REVIEW_FORM = {
+  type: 'object',
+  required: ['remedyApproval'],
+  properties: {
+    remedyApproval: { type: 'string', enum: ['approve', 'reject'], title: 'Remedy approval' },
     comments: { type: 'string', title: 'Comments' },
   },
 }
@@ -57,6 +67,11 @@ const prepareInput = {
   claimId: '{{context.claimId}}',
 }
 
+const gatePrepareInput = {
+  claimId: '{{context.claimId}}',
+  evidence: '{{context.evidence}}',
+}
+
 const deciderInput = {
   claimId: '{{context.claimId}}',
   evidence: '{{context.evidence}}',
@@ -64,6 +79,19 @@ const deciderInput = {
   lotAlertActive: '{{context.prep.result.lotAlertActive}}',
   forceWrongProposal: '{{context.prep.result.forceWrongProposal}}',
   gateFeedback: '{{context.prep.result.gateFeedback}}',
+  temperatureAssessment: '{{context.prep.result.temperatureAssessment}}',
+}
+
+function remedyGateActivity() {
+  return updateEntity('remedy_gate', 'remedy', 'selena_demo.remedy.gate', {
+    claimId: '{{context.claimId}}',
+    proposalPayload: '{{context.proposalPayload}}',
+    decisionRoute: '{{context.gate.result.route}}',
+  })
+}
+
+function closureCheckActivity() {
+  return updateEntity('closure_check', 'closureCheck', 'selena_demo.claim.closure_check', { claimId: '{{context.claimId}}' })
 }
 
 export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
@@ -190,6 +218,40 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
           }),
         ],
       },
+      {
+        stepId: 'remedy_gate',
+        stepName: 'Remedy gate (R5, R6)',
+        stepType: 'AUTOMATED',
+      },
+      {
+        stepId: 'remedy_qm_review',
+        stepName: 'Quality manager approval of the remedy',
+        stepType: 'USER_TASK',
+        userTaskConfig: { assignedToRoles: [SELENA_ROLE_QUALITY_MANAGER], formSchema: REMEDY_REVIEW_FORM },
+      },
+      {
+        stepId: 'execute_remedies',
+        stepName: 'Execute approved remedies',
+        stepType: 'AUTOMATED',
+        activities: [
+          updateEntity('execute_remedies', 'remedies', 'selena_demo.remedy.execute', {
+            claimId: '{{context.claimId}}',
+            proposalPayload: '{{context.proposalPayload}}',
+            workflowInstanceId: '{{workflow.instanceId}}',
+          }),
+        ],
+      },
+      {
+        stepId: 'closure_check',
+        stepName: 'Closure check (R9)',
+        stepType: 'AUTOMATED',
+      },
+      {
+        stepId: SELENA_AWAIT_QA_STEP_ID,
+        stepName: 'Waiting for the lot quality alert decision (R9)',
+        stepType: 'WAIT_FOR_SIGNAL',
+        signalConfig: { signalName: SELENA_LOT_ALERT_SIGNAL },
+      },
       { stepId: 'closure', stepName: 'Closure', stepType: 'AUTOMATED', milestone: 'closure' },
       { stepId: 'end', stepName: 'Done', stepType: 'END' },
     ],
@@ -202,7 +264,7 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
         toStepId: 'decide',
         trigger: 'auto',
         priority: 100,
-        activities: [updateEntity('gate_prepare', 'prep', 'selena_demo.gate.prepare', prepareInput)],
+        activities: [updateEntity('gate_prepare', 'prep', 'selena_demo.gate.prepare', gatePrepareInput)],
       },
       {
         transitionId: 't_decided',
@@ -237,6 +299,7 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
             attempt: '{{context.prep.result.attempt}}',
             customerSegment: '{{context.prep.result.customerSegment}}',
             lotAlertActive: '{{context.prep.result.lotAlertActive}}',
+            temperatureAssessment: '{{context.prep.result.temperatureAssessment}}',
           }),
         ],
       },
@@ -295,26 +358,63 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
       },
       { transitionId: 't_manual_reject', fromStepId: 'manual_review', toStepId: 'closure', trigger: 'auto', priority: 0 },
       { transitionId: 't_applied', fromStepId: 'apply', toStepId: 'communicate', trigger: 'auto', priority: 100 },
-      { transitionId: 't_applied_manual', fromStepId: 'apply_manual', toStepId: 'closure', trigger: 'auto', priority: 100 },
+      {
+        transitionId: 't_applied_manual',
+        fromStepId: 'apply_manual',
+        toStepId: 'closure_check',
+        trigger: 'auto',
+        priority: 100,
+        activities: [closureCheckActivity()],
+      },
       {
         transitionId: 't_reply_approved',
         fromStepId: 'communicate',
-        toStepId: 'record_reply',
+        toStepId: 'remedy_gate',
         trigger: 'auto',
         priority: 100,
         kind: 'outcome',
         outcomeKind: 'approved',
+        activities: [remedyGateActivity()],
       },
       {
         transitionId: 't_reply_rejected',
         fromStepId: 'communicate',
-        toStepId: 'closure',
+        toStepId: 'closure_check',
         trigger: 'auto',
         priority: 90,
         kind: 'outcome',
         outcomeKind: 'rejected',
+        activities: [closureCheckActivity()],
       },
-      { transitionId: 't_recorded', fromStepId: 'record_reply', toStepId: 'closure', trigger: 'auto', priority: 100 },
+      {
+        transitionId: 't_remedy_qm',
+        fromStepId: 'remedy_gate',
+        toStepId: 'remedy_qm_review',
+        trigger: 'auto',
+        priority: 100,
+        condition: { field: 'remedy.result.route', operator: '=', value: 'quality_manager' },
+      },
+      { transitionId: 't_remedy_execute', fromStepId: 'remedy_gate', toStepId: 'record_reply', trigger: 'auto', priority: 0 },
+      { transitionId: 't_remedy_reviewed', fromStepId: 'remedy_qm_review', toStepId: 'record_reply', trigger: 'auto', priority: 100 },
+      { transitionId: 't_recorded', fromStepId: 'record_reply', toStepId: 'execute_remedies', trigger: 'auto', priority: 100 },
+      {
+        transitionId: 't_remedies_done',
+        fromStepId: 'execute_remedies',
+        toStepId: 'closure_check',
+        trigger: 'auto',
+        priority: 100,
+        activities: [closureCheckActivity()],
+      },
+      {
+        transitionId: 't_closure_hold',
+        fromStepId: 'closure_check',
+        toStepId: SELENA_AWAIT_QA_STEP_ID,
+        trigger: 'auto',
+        priority: 100,
+        condition: { field: 'closureCheck.result.hold', operator: '=', value: true },
+      },
+      { transitionId: 't_closure_free', fromStepId: 'closure_check', toStepId: 'closure', trigger: 'auto', priority: 0 },
+      { transitionId: 't_qa_decided', fromStepId: SELENA_AWAIT_QA_STEP_ID, toStepId: 'closure', trigger: 'auto', priority: 100 },
       { transitionId: 't_closed', fromStepId: 'closure', toStepId: 'end', trigger: 'auto', priority: 100 },
     ],
   }

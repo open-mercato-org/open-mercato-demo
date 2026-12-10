@@ -6,13 +6,47 @@ import { buildClaimHandlingWorkflowDefinition, SELENA_CLAIM_MILESTONES } from '.
 import { buildClaimProcessDefinitionInput } from '../lib/seedProcess'
 import {
   buildSelenaIntegrityRules,
+  communicatorGoodwillChecker,
   createGateRuleChecker,
   registerSelenaIntegrityCheckers,
+  SELENA_COMMUNICATOR_INTEGRITY_GATE_RULES,
   SELENA_DECIDER_INTEGRITY_GATE_RULES,
   SELENA_INTEGRITY_RULES,
 } from '../lib/gate/integrityCheckers'
 import { buildBlockResult, gateRuleIdForIntegrityRule } from '../lib/workflowCommands'
-import { claimCommunicatorResultSchema, claimDeciderResultSchema, claimResearcherResultSchema } from '../data/validators'
+import { evaluateGate } from '../lib/gate/rules'
+import { buildLotAlertWorkflowDefinition, SELENA_LOT_ALERT_MILESTONES, SELENA_LOT_ALERT_TRIGGER_EVENT } from '../lib/lotAlertWorkflow'
+import { buildLotAlertProcessDefinitionInput } from '../lib/seedProcess'
+import {
+  claimCommunicatorResultSchema,
+  claimDeciderResultSchema,
+  claimResearcherResultSchema,
+  lotQualityActionsResultSchema,
+  lotQualityResearcherResultSchema,
+} from '../data/validators'
+
+const autoCandidate = {
+  evidence: {
+    language: 'pt',
+    customerId: 'c',
+    invoiceId: null,
+    sku: 'FOAM-PRO65-S',
+    lotNumber: 'L2611-0312',
+    installationDate: null,
+    installationCity: null,
+    ambientTempC: 1,
+    productTempRange: { minC: 5, maxC: 35 },
+    symptoms: [],
+    otherClaimsSameLot: 0,
+    claimValue: { amount: 300, currency: 'EUR' },
+    missingData: [],
+    sources: [],
+  },
+  proposal: { proposedStatus: 'rejected_application_error' as const, confidence: 0.95, rationale: 'x', evidenceRefs: [], suggestedRemedy: 'goodwill_discount' as const, remedyValue: null },
+  customerSegment: 'standard' as const,
+  goodwillDiscountPct: null,
+  lotAlertActive: false,
+}
 
 type Transition = {
   transitionId: string
@@ -66,6 +100,7 @@ describe('selena claim handling workflow definition', () => {
       advisor_review: ['technical_advisor'],
       qm_review: ['quality_manager'],
       manual_review: ['technical_advisor', 'quality_manager'],
+      remedy_qm_review: ['quality_manager'],
     })
   })
 
@@ -79,8 +114,8 @@ describe('selena claim handling workflow definition', () => {
   it('evaluates the gate on the researcher outcome and records a block on guardrailBlocked', () => {
     expect(outcomeStep('decide', 'researcher')?.activities?.[0]).toMatchObject({ activityName: 'gate', config: { commandId: 'selena_demo.gate.evaluate' } })
     expect(outcomeStep('decide', 'guardrailBlocked')?.activities?.[0]).toMatchObject({ activityName: 'prep', config: { commandId: 'selena_demo.gate.record_block' } })
-    expect(outcomeStep('communicate', 'approved')?.toStepId).toBe('record_reply')
-    expect(outcomeStep('communicate', 'rejected')?.toStepId).toBe('closure')
+    expect(outcomeStep('communicate', 'approved')?.toStepId).toBe('remedy_gate')
+    expect(outcomeStep('communicate', 'rejected')?.toStepId).toBe('closure_check')
   })
 
   it('loops back to the decider once after an R7 block and then goes to manual review', () => {
@@ -99,6 +134,38 @@ describe('selena claim handling workflow definition', () => {
     expect(nextStep('qm_review', { approval: 'approve' })).toBe('apply')
     expect(nextStep('manual_review', { approval: 'approve', manualStatus: 'need_more_info' })).toBe('apply_manual')
     expect(nextStep('apply', {})).toBe('communicate')
+  })
+
+  it('routes remedies through the R5/R6 gate and holds closure while a lot alert is active', () => {
+    expect(nextStep('remedy_gate', { remedy: { result: { route: 'quality_manager' } } })).toBe('remedy_qm_review')
+    expect(nextStep('remedy_gate', { remedy: { result: { route: 'execute' } } })).toBe('record_reply')
+    expect(nextStep('remedy_qm_review', { remedyApproval: 'approve' })).toBe('record_reply')
+    expect(nextStep('record_reply', {})).toBe('execute_remedies')
+    expect(nextStep('execute_remedies', {})).toBe('closure_check')
+    expect(nextStep('closure_check', { closureCheck: { result: { hold: true } } })).toBe('await_qa')
+    expect(nextStep('closure_check', { closureCheck: { result: { hold: false } } })).toBe('closure')
+    expect(nextStep('await_qa', {})).toBe('closure')
+    expect(nextStep('apply_manual', {})).toBe('closure_check')
+  })
+
+  it('computes routing values on incoming transitions so they reach the workflow context', () => {
+    const steps = definition.steps as Array<{ stepId: string; activities?: Array<{ activityName?: string }> }>
+    for (const transition of transitions) {
+      const field = transition.condition?.field
+      if (!field) continue
+      const root = field.split('.')[0]
+      const source = steps.find((step) => step.stepId === transition.fromStepId)
+      expect(source?.activities?.some((activity) => activity.activityName === root) ?? false).toBe(false)
+    }
+    const activityNamesInto = (stepId: string) =>
+      transitions.filter((transition) => transition.toStepId === stepId).map((transition) => transition.activities?.map((activity) => activity.activityName) ?? [])
+    for (const names of activityNamesInto('closure_check')) expect(names).toContain('closureCheck')
+    for (const names of activityNamesInto('remedy_gate')) expect(names).toContain('remedy')
+  })
+
+  it('skips the review task (auto route) only when autoExecute is on', () => {
+    expect(nextStep('route', { gate: { result: evaluateGate(autoCandidate, { autoExecute: false }) } })).toBe('advisor_review')
+    expect(nextStep('route', { gate: { result: evaluateGate(autoCandidate, { autoExecute: true }) } })).toBe('apply')
   })
 
   it('builds a valid process definition with the claim.submitted event trigger', () => {
@@ -145,13 +212,33 @@ describe('selena integrity checkers', () => {
     }
   })
 
-  it('attaches R2, R3, R4 (flag) and R7 (block) to the decider', () => {
+  it('attaches R1 and R7 (block) and R2, R3, R4, R5, R9 (flag) to the decider', () => {
     expect(buildSelenaIntegrityRules(SELENA_DECIDER_INTEGRITY_GATE_RULES).map((rule) => [rule.id, rule.onViolation])).toEqual([
+      ['selena_r1_accepted_without_lot', 'block'],
       ['selena_r2_value_over_2000_eur', 'flag'],
       ['selena_r3_strategic_customer', 'flag'],
       ['selena_r4_confidence_below_0_75', 'flag'],
+      ['selena_r5_credit_note_needs_human', 'flag'],
       ['selena_r7_rejection_contradicts_temperature', 'block'],
+      ['selena_r9_lot_quality_alert_active', 'flag'],
     ])
+  })
+
+  it('attaches R6 to the communicator with its own goodwill checker', async () => {
+    const rules = buildSelenaIntegrityRules(SELENA_COMMUNICATOR_INTEGRITY_GATE_RULES)
+    expect(rules.map((rule) => rule.id)).toEqual(['selena_r6_goodwill_over_10_pct'])
+    const claimId = '11111111-1111-4111-8111-111111111111'
+    const goodwill = (discountPct: number) => ({
+      kind: 'proposal',
+      proposal: {
+        actions: [{ type: 'selena_demo.goodwill.grant', payload: { claimId, goodwill: { customerId: 'c', sku: 'FOAM-PRO65-W', discountPct, validUntil: '2027-03-01' } } }],
+        confidence: 0.9,
+        rationale: 'x',
+      },
+    })
+    const checker = communicatorGoodwillChecker
+    expect((await checker({ input: {}, output: goodwill(12) } as never)).violations).toHaveLength(1)
+    expect((await checker({ input: {}, output: goodwill(8) } as never)).violations).toHaveLength(0)
   })
 
   it('reports violations from the run input and output', async () => {
@@ -189,9 +276,34 @@ describe('selena agent output schemas', () => {
     ['researcher', claimResearcherResultSchema],
     ['decider', claimDeciderResultSchema],
     ['communicator', claimCommunicatorResultSchema],
+    ['lot researcher', lotQualityResearcherResultSchema],
+    ['lot actions', lotQualityActionsResultSchema],
   ])('%s output lists every property as required (strict structured output)', (_name, schema) => {
     const missing: string[] = []
     collectNonRequiredProperties(z.toJSONSchema(schema, { io: 'input' }) as JsonSchemaNode, '$', missing)
     expect(missing).toEqual([])
+  })
+})
+
+describe('selena lot quality alert workflow', () => {
+  const lotDefinition = buildLotAlertWorkflowDefinition()
+
+  it('passes the workflows definition schema', () => {
+    const parsed = workflowDefinitionDataSchema.safeParse(lotDefinition)
+    if (!parsed.success) throw new Error(JSON.stringify(parsed.error.issues, null, 2))
+    expect(parsed.success).toBe(true)
+  })
+
+  it('announces every milestone and asks the quality manager for each proposal separately', () => {
+    const steps = lotDefinition.steps as Array<{ stepId: string; milestone?: string; userTaskConfig?: { assignedToRoles: string[]; formSchema: { required: string[] } } }>
+    expect(steps.map((step) => step.milestone).filter(Boolean)).toEqual(SELENA_LOT_ALERT_MILESTONES.map((milestone) => milestone.key))
+    const qa = steps.find((step) => step.stepId === 'qa_decision')
+    expect(qa?.userTaskConfig?.assignedToRoles).toEqual(['quality_manager'])
+    expect(qa?.userTaskConfig?.formSchema.required).toEqual(['lotBlock', 'qualitySummary', 'labTask'])
+  })
+
+  it('starts from the lot_cluster.detected event', () => {
+    const process = buildLotAlertProcessDefinitionInput()
+    expect(process.triggers?.[0]).toMatchObject({ kind: 'event', eventPattern: SELENA_LOT_ALERT_TRIGGER_EVENT })
   })
 })

@@ -13,6 +13,8 @@ import {
   SELENA_STATUS_MAPPING,
   type SelenaDataScope,
 } from './lib/claimData'
+import { readLotAlert } from './lib/lotAlerts'
+import { buildLotAlertToolView } from './lib/lotAlertData'
 
 export const SELENA_TOOL_IDS = {
   getClaim: 'selena_demo.get_claim',
@@ -23,6 +25,7 @@ export const SELENA_TOOL_IDS = {
   getWeather: 'selena_demo.get_weather',
   listClaimsForLot: 'selena_demo.list_claims_for_lot',
   listClaimStatuses: 'selena_demo.list_claim_statuses',
+  getLotAlert: 'selena_demo.get_lot_alert',
 } as const
 
 const TOOL_FEATURES = ['selena_demo.view']
@@ -123,6 +126,23 @@ export const listClaimStatusesTool = defineAiTool({
   handler: async () => ({ statuses: SELENA_STATUS_MAPPING.map((entry) => ({ ...entry })) }),
 })
 
+export const getLotAlertTool = defineAiTool({
+  name: SELENA_TOOL_IDS.getLotAlert,
+  description: 'Read a lot quality alert: the lot, every linked claim (country, customer, original e-mail, lines) and claim counts per country.',
+  inputSchema: z.object({
+    lotNumber: z.string().min(1).max(80).describe('Lot number of the alert, e.g. L2611-0457'),
+  }),
+  requiredFeatures: TOOL_FEATURES,
+  isMutation: false,
+  handler: async ({ lotNumber }, ctx) => {
+    const em = resolveEm(ctx)
+    const tenantId = requireScope(ctx).tenantId
+    const record = await readLotAlert(em, tenantId, lotNumber)
+    if (!record) return { found: false as const }
+    return buildLotAlertToolView(em, tenantId, record)
+  },
+})
+
 export const aiTools: AiToolDefinition[] = [
   getClaimTool,
   findCustomerTool,
@@ -132,6 +152,7 @@ export const aiTools: AiToolDefinition[] = [
   getWeatherTool,
   listClaimsForLotTool,
   listClaimStatusesTool,
+  getLotAlertTool,
 ] as AiToolDefinition[]
 
 export default aiTools

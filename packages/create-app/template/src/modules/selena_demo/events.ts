@@ -8,6 +8,20 @@ const events = [
     category: 'lifecycle',
     clientBroadcast: true,
   },
+  {
+    id: 'selena_demo.lot_cluster.detected',
+    label: 'Lot claim cluster detected',
+    entity: 'lot_alert',
+    category: 'lifecycle',
+    clientBroadcast: true,
+  },
+  {
+    id: 'selena_demo.lot_alert.updated',
+    label: 'Lot quality alert updated',
+    entity: 'lot_alert',
+    category: 'lifecycle',
+    clientBroadcast: true,
+  },
 ] as const
 
 export const eventsConfig = createModuleEvents({

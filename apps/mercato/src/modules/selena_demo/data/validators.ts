@@ -206,6 +206,10 @@ export const taskProposalSchema = z.object({
   dueDate: z.string().min(1),
 })
 
+export type ReplacementOrderProposal = z.infer<typeof replacementOrderProposalSchema>
+
+export type TaskProposal = z.infer<typeof taskProposalSchema>
+
 export const claimResearcherInputSchema = z.object({
   claimId: z.string().uuid(),
 })
@@ -237,6 +241,19 @@ export const claimDeciderResultSchema = z.object({
 })
 
 export const SELENA_CUSTOMER_REPLY_ACTION = 'selena_demo.customer_reply.record'
+export const SELENA_GOODWILL_ACTION = 'selena_demo.goodwill.grant'
+export const SELENA_CREDIT_NOTE_ACTION = 'selena_demo.credit_note.create'
+export const SELENA_REPLACEMENT_ORDER_ACTION = 'selena_demo.replacement_order.create'
+export const SELENA_TASK_ACTION = 'selena_demo.task.create'
+
+export const SELENA_REMEDY_ACTIONS = [
+  SELENA_GOODWILL_ACTION,
+  SELENA_CREDIT_NOTE_ACTION,
+  SELENA_REPLACEMENT_ORDER_ACTION,
+  SELENA_TASK_ACTION,
+] as const
+
+export type SelenaRemedyAction = typeof SELENA_REMEDY_ACTIONS[number]
 
 export const customerReplyRecordInputSchema = z.object({
   claimId: z.string().uuid(),
@@ -245,22 +262,54 @@ export const customerReplyRecordInputSchema = z.object({
 
 export type CustomerReplyRecordInput = z.infer<typeof customerReplyRecordInputSchema>
 
+export const goodwillActionPayloadSchema = z.object({
+  claimId: z.string().uuid(),
+  goodwill: goodwillDiscountProposalSchema,
+})
+
+export const creditNoteActionPayloadSchema = z.object({
+  claimId: z.string().uuid(),
+  creditNote: creditNoteProposalSchema,
+})
+
+export const replacementOrderActionPayloadSchema = z.object({
+  claimId: z.string().uuid(),
+  replacement: replacementOrderProposalSchema,
+})
+
+export const taskActionPayloadSchema = z.object({
+  claimId: z.string().uuid(),
+  task: taskProposalSchema,
+})
+
+export const communicatorActionSchema = z.union([
+  z.object({ type: z.literal(SELENA_CUSTOMER_REPLY_ACTION), payload: customerReplyRecordInputSchema }),
+  z.object({ type: z.literal(SELENA_GOODWILL_ACTION), payload: goodwillActionPayloadSchema }),
+  z.object({ type: z.literal(SELENA_CREDIT_NOTE_ACTION), payload: creditNoteActionPayloadSchema }),
+  z.object({ type: z.literal(SELENA_REPLACEMENT_ORDER_ACTION), payload: replacementOrderActionPayloadSchema }),
+  z.object({ type: z.literal(SELENA_TASK_ACTION), payload: taskActionPayloadSchema }),
+])
+
+export type CommunicatorAction = z.infer<typeof communicatorActionSchema>
+
 export const claimCommunicatorResultSchema = z.object({
   kind: z.literal('proposal'),
   proposal: z.object({
-    actions: z
-      .array(
-        z.object({
-          type: z.literal(SELENA_CUSTOMER_REPLY_ACTION),
-          payload: customerReplyRecordInputSchema,
-        }),
-      )
-      .min(1)
-      .max(1),
+    actions: z.array(communicatorActionSchema).min(1).max(4),
     confidence: z.number().min(0).max(1),
     rationale: z.string().min(1).max(2000),
   }),
 })
+
+export const selenaRemedyPlanSchema = z.object({
+  reply: customerReplyProposalSchema.nullable(),
+  goodwill: goodwillDiscountProposalSchema.nullable(),
+  creditNote: creditNoteProposalSchema.nullable(),
+  replacement: replacementOrderProposalSchema.nullable(),
+  tasks: z.array(taskProposalSchema),
+})
+
+export type SelenaRemedyPlan = z.infer<typeof selenaRemedyPlanSchema>
 
 export const SELENA_GATE_RULE_IDS = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9'] as const
 
@@ -304,8 +353,13 @@ export const selenaDemoSettingsSchema = z.object({
 
 export type SelenaDemoSettings = z.infer<typeof selenaDemoSettingsSchema>
 
+export const SELENA_TEMPERATURE_ASSESSMENTS = ['below_range', 'within_range', 'above_range', 'unknown'] as const
+
+export const temperatureAssessmentSchema = z.enum(SELENA_TEMPERATURE_ASSESSMENTS)
+
 export const gatePrepareInputSchema = z.object({
   claimId: z.string().uuid(),
+  evidence: z.unknown().optional(),
 })
 
 export const gatePrepareResultSchema = z.object({
@@ -315,6 +369,7 @@ export const gatePrepareResultSchema = z.object({
   gateFeedback: gateFeedbackSchema.nullable(),
   attempt: z.number().int().min(0),
   blockRoute: z.enum(['retry', 'manual']).nullable(),
+  temperatureAssessment: temperatureAssessmentSchema,
 })
 
 export type GatePrepareResult = z.infer<typeof gatePrepareResultSchema>
@@ -333,6 +388,7 @@ export const gateBlockInputSchema = z.object({
   attempt: z.coerce.number().int().min(0).default(0),
   customerSegment: z.enum(['standard', 'strategic']).nullable().optional(),
   lotAlertActive: z.boolean().optional(),
+  temperatureAssessment: temperatureAssessmentSchema.catch('unknown').optional(),
 })
 
 export const customerReplyRecordCommandInputSchema = z.object({
@@ -380,3 +436,273 @@ export const claimInsightResponseSchema = z.object({
 
 
 export type ClaimInsightResponse = z.infer<typeof claimInsightResponseSchema>
+
+export const remedyGateInputSchema = z.object({
+  claimId: z.string().uuid(),
+  proposalPayload: z.unknown().optional(),
+  decisionRoute: z.string().nullable().optional(),
+})
+
+export const remedyGateResultSchema = z.object({
+  route: z.enum(['execute', 'quality_manager']),
+  fired: z.array(gateRuleResultSchema),
+  plan: selenaRemedyPlanSchema,
+})
+
+export type RemedyGateResult = z.infer<typeof remedyGateResultSchema>
+
+export const remedyExecuteInputSchema = z.object({
+  claimId: z.string().uuid(),
+  proposalPayload: z.unknown().optional(),
+  remedyApproval: z.string().nullable().optional(),
+  workflowInstanceId: z.string().uuid().optional(),
+})
+
+export const remedyOutcomeSchema = z.object({
+  kind: z.enum(['reply', 'goodwill', 'credit_note', 'replacement', 'task']),
+  status: z.enum(['executed', 'skipped', 'failed']),
+  reason: z.string().nullable(),
+  reference: z.string().nullable(),
+})
+
+export type RemedyOutcome = z.infer<typeof remedyOutcomeSchema>
+
+export const claimClosureCheckInputSchema = z.object({
+  claimId: z.string().uuid(),
+})
+
+export const claimClosureCheckResultSchema = z.object({
+  hold: z.boolean(),
+  lotNumber: z.string().nullable(),
+  alertId: z.string().nullable(),
+})
+
+export type ClaimClosureCheckResult = z.infer<typeof claimClosureCheckResultSchema>
+
+export const SELENA_LOT_ALERT_STATUSES = ['active', 'decided'] as const
+
+export const selenaLotAlertRecordSchema = z.object({
+  alertId: z.string().uuid(),
+  lotNumber: z.string().min(1),
+  status: z.enum(SELENA_LOT_ALERT_STATUSES),
+  claimIds: z.array(z.string().uuid()),
+  countries: z.array(z.string()),
+  detectedAt: z.string(),
+  decidedAt: z.string().nullable().default(null),
+  workflowInstanceId: z.string().nullable().default(null),
+  decisions: z.record(z.string(), z.enum(['approve', 'reject'])).nullable().default(null),
+  decidedBy: z.string().nullable().default(null),
+})
+
+export type SelenaLotAlertRecord = z.infer<typeof selenaLotAlertRecordSchema>
+
+export const lotClusterDetectedPayloadSchema = z.object({
+  alertId: z.string().uuid(),
+  lotNumber: z.string().min(1),
+  claimIds: z.array(z.string().uuid()),
+  countries: z.array(z.string()),
+  tenantId: z.string().uuid(),
+  organizationId: z.string().uuid(),
+})
+
+export type LotClusterDetectedPayload = z.infer<typeof lotClusterDetectedPayloadSchema>
+
+export const lotQualityEvidenceSchema = z.object({
+  lotNumber: z.string().min(1),
+  sku: z.string().nullable(),
+  productionDate: z.string().nullable(),
+  lotAgeDays: z.number().int().nullable(),
+  claimCount: z.number().int().min(0),
+  countries: z.array(z.object({ country: z.string(), claims: z.number().int().min(0) })).max(20),
+  symptoms: z.array(z.string().min(1).max(80)).max(20),
+  temperatures: z.array(z.object({
+    claimId: z.string(),
+    city: z.string().nullable(),
+    ambientTempC: z.number().nullable(),
+  })).max(30),
+  allWithinProductRange: z.boolean(),
+  productTempRange: z.object({ minC: z.number(), maxC: z.number() }).nullable(),
+  summaryPl: z.string().min(1).max(3000),
+  sources: z.array(claimEvidenceSourceSchema).max(60),
+})
+
+export type LotQualityEvidence = z.infer<typeof lotQualityEvidenceSchema>
+
+export const lotQualityResearcherResultSchema = z.object({
+  kind: z.literal('research'),
+  data: lotQualityEvidenceSchema,
+})
+
+export const lotBlockProposalSchema = z.object({
+  lotNumber: z.string().min(1),
+  locations: z.array(z.object({
+    warehouseCode: z.string(),
+    city: z.string().nullable(),
+    country: z.string().nullable(),
+    quantity: z.number().nullable(),
+  })).max(20),
+  reason: z.string().min(1).max(1000),
+})
+
+export type LotBlockProposal = z.infer<typeof lotBlockProposalSchema>
+
+export const qualitySummaryProposalSchema = z.object({
+  titlePl: z.string().min(1).max(200),
+  summaryPl: z.string().min(1).max(4000),
+  titleEn: z.string().min(1).max(200),
+  summaryEn: z.string().min(1).max(4000),
+})
+
+export type QualitySummaryProposal = z.infer<typeof qualitySummaryProposalSchema>
+
+export const lotQualityActionsSchema = z.object({
+  lotBlock: lotBlockProposalSchema,
+  qualitySummary: qualitySummaryProposalSchema,
+  labTask: taskProposalSchema,
+  rationale: z.string().min(1).max(2000),
+})
+
+export type LotQualityActions = z.infer<typeof lotQualityActionsSchema>
+
+export const lotQualityActionsResultSchema = z.object({
+  kind: z.literal('research'),
+  data: lotQualityActionsSchema,
+})
+
+export const LOT_ALERT_DECISION_KEYS = ['lotBlock', 'qualitySummary', 'labTask'] as const
+
+export type LotAlertDecisionKey = typeof LOT_ALERT_DECISION_KEYS[number]
+
+export const lotAlertStartInputSchema = z.object({
+  alertId: z.string().uuid(),
+  lotNumber: z.string().min(1),
+  workflowInstanceId: z.string().uuid(),
+})
+
+export const lotAlertExecuteInputSchema = z.object({
+  alertId: z.string().uuid(),
+  lotNumber: z.string().min(1),
+  actions: lotQualityActionsSchema,
+  lotBlock: z.enum(['approve', 'reject']),
+  qualitySummary: z.enum(['approve', 'reject']),
+  labTask: z.enum(['approve', 'reject']),
+})
+
+export const selenaLotAlertViewSchema = z.object({
+  alertId: z.string(),
+  lotNumber: z.string(),
+  status: z.enum(SELENA_LOT_ALERT_STATUSES),
+  detectedAt: z.string(),
+  decidedAt: z.string().nullable(),
+  sku: z.string().nullable(),
+  lotStatuses: z.array(z.object({ organizationName: z.string().nullable(), status: z.string().nullable() })),
+  countries: z.array(z.object({ country: z.string(), claims: z.number().int() })),
+  claims: z.array(z.object({
+    claimId: z.string(),
+    claimNumber: z.string().nullable(),
+    status: z.string(),
+    country: z.string().nullable(),
+    customerName: z.string().nullable(),
+    organizationId: z.string(),
+  })),
+  workflow: z.object({ instanceId: z.string(), status: z.string(), currentStepId: z.string().nullable() }).nullable(),
+  milestones: z.array(z.object({ key: z.string(), label: z.string(), order: z.number(), reached: z.boolean(), reachedAt: z.string().nullable() })),
+  evidence: lotQualityEvidenceSchema.nullable(),
+  actions: lotQualityActionsSchema.nullable(),
+  decisions: z.record(z.string(), z.enum(['approve', 'reject'])).nullable(),
+  pendingTaskId: z.string().nullable(),
+})
+
+export type SelenaLotAlertView = z.infer<typeof selenaLotAlertViewSchema>
+
+export const selenaLotAlertListSchema = z.object({
+  items: z.array(z.object({
+    alertId: z.string(),
+    lotNumber: z.string(),
+    status: z.enum(SELENA_LOT_ALERT_STATUSES),
+    detectedAt: z.string(),
+    claimCount: z.number().int(),
+    countries: z.array(z.string()),
+  })),
+})
+
+export const SELENA_AUDIT_ENTRY_KINDS = ['agent_run', 'gate', 'human_decision', 'proposal_disposition', 'command'] as const
+
+export const selenaAuditEntrySchema = z.object({
+  at: z.string(),
+  kind: z.enum(SELENA_AUDIT_ENTRY_KINDS),
+  title: z.string(),
+  detail: z.string().nullable(),
+  actor: z.string().nullable(),
+  href: z.string().nullable(),
+})
+
+export type SelenaAuditEntry = z.infer<typeof selenaAuditEntrySchema>
+
+export const selenaClaimAuditSchema = z.object({
+  claimId: z.string(),
+  claimNumber: z.string().nullable(),
+  entries: z.array(selenaAuditEntrySchema),
+})
+
+export const selenaTraceSummarySchema = z.object({
+  runs: z.array(z.object({
+    runId: z.string(),
+    agentId: z.string(),
+    status: z.string(),
+    startedAt: z.string().nullable(),
+    latencyMs: z.number().nullable(),
+    tokens: z.number().nullable(),
+    checked: z.array(z.string()),
+    proposed: z.string().nullable(),
+    href: z.string(),
+  })),
+})
+
+export type SelenaTraceSummary = z.infer<typeof selenaTraceSummarySchema>
+
+export const selenaDashboardSchema = z.object({
+  demoData: z.literal(true),
+  claimCount: z.number().int(),
+  decidedCount: z.number().int(),
+  avgHoursToDecision: z.number().nullable(),
+  applicationErrorShare: z.number().nullable(),
+  creditNotesAvoidedValue: z.number(),
+  activeLotAlerts: z.number().int(),
+  goodwillOffers: z.number().int(),
+  goodwillSalesValue: z.number(),
+  currency: z.string(),
+  byStatus: z.array(z.object({ status: z.string(), count: z.number().int() })),
+})
+
+export type SelenaDashboard = z.infer<typeof selenaDashboardSchema>
+
+export const selenaGoodwillRecordSchema = z.object({
+  claimId: z.string(),
+  customerId: z.string().nullable(),
+  sku: z.string(),
+  discountPct: z.number(),
+  validUntil: z.string(),
+  estimatedOrderValue: z.number(),
+  currency: z.string(),
+  grantedAt: z.string(),
+})
+
+export type SelenaGoodwillRecord = z.infer<typeof selenaGoodwillRecordSchema>
+
+export const selenaClaimListFactSchema = z.object({
+  claimId: z.string(),
+  country: z.string().nullable(),
+  sku: z.string().nullable(),
+  lotNumber: z.string().nullable(),
+  milestone: z.string().nullable(),
+  waitingForMe: z.boolean(),
+})
+
+export type SelenaClaimListFact = z.infer<typeof selenaClaimListFactSchema>
+
+export const selenaClaimListFactsResponseSchema = z.object({ items: z.array(selenaClaimListFactSchema) })
+
+export const selenaClaimListFactsQuerySchema = z.object({
+  ids: z.string().transform((value) => value.split(',').map((entry) => entry.trim()).filter(Boolean)).pipe(z.array(z.string().uuid()).min(1).max(100)),
+})

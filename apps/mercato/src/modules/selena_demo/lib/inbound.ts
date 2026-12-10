@@ -182,13 +182,15 @@ export async function receiveSelenaInboundEmail(params: {
   tenantId: string
   fallbackOrganizationId: string | null
   input: SelenaInboundEmailInput
+  processWaitMs?: number
 }): Promise<SelenaInboundEmailResponse> {
   const { em, container, tenantId } = params
   const message = resolveInboundMessage(params.input)
 
   const existing = await findClaimByExternalRef(em, tenantId, message.externalRef)
   if (existing) {
-    return { claimId: existing.claimId, claimNumber: existing.claimNumber, created: false, processInstanceId: null }
+    const processInstanceId = await findClaimProcessInstanceId(em, tenantId, existing.claimId)
+    return { claimId: existing.claimId, claimNumber: existing.claimNumber, created: false, processInstanceId }
   }
 
   const customer = await findSelenaCustomerScopeByEmail(em, tenantId, message.fromEmail)
@@ -258,5 +260,36 @@ export async function receiveSelenaInboundEmail(params: {
     { externalRef: message.externalRef, claimId, tenantId, organizationId },
     { tenantId, organizationId },
   )
-  return { claimId, claimNumber: claim?.claimNumber ?? null, created: true, processInstanceId: null }
+  const processInstanceId = await waitForClaimProcessInstance(em, tenantId, claimId, params.processWaitMs ?? SELENA_PROCESS_WAIT_MS)
+  return { claimId, claimNumber: claim?.claimNumber ?? null, created: true, processInstanceId }
+}
+
+export const SELENA_PROCESS_WAIT_MS = 4000
+
+const PROCESS_POLL_INTERVAL_MS = 250
+
+export async function findClaimProcessInstanceId(em: EntityManager, tenantId: string, claimId: string): Promise<string | null> {
+  const row = await queryFirst(
+    em,
+    `select p.id from workflow_instances w
+       join process_instances p on p.workflow_instance_id = w.id and p.tenant_id = w.tenant_id
+      where w.tenant_id = ? and w.context ->> 'claimId' = ? and w.deleted_at is null and p.deleted_at is null
+      order by p.opened_at desc limit 1`,
+    [tenantId, claimId],
+  )
+  return readStringColumn(row, 'id')
+}
+
+export async function waitForClaimProcessInstance(
+  em: EntityManager,
+  tenantId: string,
+  claimId: string,
+  waitMs: number,
+): Promise<string | null> {
+  const deadline = Date.now() + Math.max(0, waitMs)
+  for (;;) {
+    const found = await findClaimProcessInstanceId(em.fork(), tenantId, claimId)
+    if (found || Date.now() >= deadline) return found
+    await new Promise((resolve) => setTimeout(resolve, PROCESS_POLL_INTERVAL_MS))
+  }
 }

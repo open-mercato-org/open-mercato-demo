@@ -48,7 +48,37 @@ Spec: `.ai/specs/enterprise/2026-12-09-selena-claim-demo-agent-orchestrator.md`.
 - `seed`/`reset` invalidate the tenant RBAC cache at the end; the cache is shared (SQLite, 5 min TTL) and would otherwise keep serving the old principal grants to workers.
 - AI tools run from `.mercato/generated/ai-tools.generated.bundled.mjs`, recompiled only when the registry file changes. After editing tool code, delete the `*.bundled.mjs` files (or touch the registry) before restarting workers.
 - Agent output schemas must list every property as required (OpenAI strict structured output); optional values are `nullable`. A test enforces this.
-- The inbound endpoint still returns `processInstanceId: null` (the process starts asynchronously in the worker).
+- The inbound endpoint returns `processInstanceId`: it polls for the process instance for up to 4 s (`SELENA_PROCESS_WAIT_MS`), because the process starts asynchronously in the worker. It returns `null` when workers are not running.
+
+## Phase 2 (steps 11–17)
+
+- **Gate rules.** `gate.evaluate` covers R1/R5/R6/R8/R9; R8 auto-executes only with the `autoExecute` setting. R6 (goodwill cap) is checked twice: on the communicator output by `communicatorGoodwillChecker`, and on the remedy plan by `selena_demo.remedy.gate`. The remedy gate also applies R5, so out-of-policy remedies go to `remedy_qm_review`.
+- **Routing values must be produced on transitions.** The engine merges AUTOMATED step-activity output only into `stepInstance.outputData`, never into `instance.context`. The gate, remedy gate and closure check therefore run as activities on the transitions into `route` / `remedy_gate` / `closure_check`. Before this change, R9 never held a claim and R5 never routed to QM. A test enforces that no condition reads its own step's activity output.
+- **Remedies.** `execute_remedies` reads `remedyApproval` via `workflowInstanceId`. A `{{context.remedyApproval}}` template fails the activity whenever the key is missing.
+  - Goodwill is written to a `module_configs` ledger (`goodwill:<claimId>`).
+  - Credit notes and replacement orders that cannot be created degrade to a claim comment plus `status: failed`.
+  - Raw SQL timestamps must be converted to ISO before they are passed as optimistic lock tokens (`readIsoTimestampColumn`); otherwise `warranty_claims` rejects the input with `invalidInput`.
+  - Agent task due dates fall back to today + 3 days when they are not `YYYY-MM-DD` (`resolveTaskDueDate`).
+- **Seed fix.** `sales.invoices.create` drops `orderId`: the entity maps `order` as a ManyToOne, but the command assigns an unmapped `orderId`. The seed backfills `sales_invoices.order_id` with scoped SQL. Without it, claims have no `orderId` and replacement orders fail with `claim_without_order`. The core bug is unfixed.
+- **Lot alerts.** The alert registry lives in `module_configs` (`lot_alert:<LOT>`) with an advisory lock (no new table), which allows at most one active alert per lot. The researcher and actions agents run as research outputs. The QM decides each proposal separately in ONE task with three fields (`lotBlock`, `qualitySummary`, `labTask`). Claims caught by R9 wait at `await_qa` and are released by a signal on execution.
+- **Claim list columns** come from `GET /api/selena_demo/claims/facts` with a batched cell fetch. A response interceptor does not work because `normalizeClaimRow` strips unknown fields.
+- **History.** The 15 `HIST-xx` claims are created via commands, then backdated with SQL. `claim.transition` never emits `claim.submitted`, so no AI process starts. Resolving a claim needs line dispositions, so `resolved`/`closed` are set in SQL.
+- **AI provider flakiness.** OpenAI connect timeouts can fail an agent step after its retries. Separately, a model output once contained `\u0000`, which jsonb cannot store. The engine then left the run parked at `actions` with "resume failed". Use `retry` (all FAILED runs) or `retry <workflowInstanceId>` (one run parked on an agent step) to replay the step.
+
+## Rehearsal checklist (dress run 2026-12-10, gpt via OpenAI, local queue workers)
+
+| Step | Action | Observed |
+|------|--------|----------|
+| 1 | `reset` | about 1 min, 15 historical claims |
+| 2 | `inject PT-1` → advisor task | about 37 s (researcher about 21 s, decider about 9 s); one OpenAI timeout recovered with `retry` |
+| 3 | `approve PT-1` → communicator proposal | about 32 s |
+| 4 | `approve PT-1` → completed, goodwill 8 % FOAM-PRO65-W | about 4 s |
+| 5 | `inject PL-1` → QM task (R2+R3) | about 38 s |
+| 6 | `approve PL-1` ×2 → accepted + replacement order | about 25 s + 4 s |
+| 7 | `inject RO-1`, `PL-2`, `PT-2` → one alert on L2611-0457 (PL, PT, RO) | alert starts on the third claim; QA task after about 2 min 15 s |
+| 8 | `approve` ×2 per claim → all three held at `await_qa` (R9) | about 50 s + 10 s |
+| 9 | `approve-alert L2611-0457` → lot on hold in all three orgs, claims released and completed | about 4 s |
+| 10 | `reset` | clean |
 
 ## Commands
 
@@ -58,5 +88,9 @@ yarn mercato selena_demo seed      # idempotent
 yarn mercato selena_demo status    # counts, workflow command enablement, AI provider
 yarn mercato selena_demo inject PT-1
 yarn mercato selena_demo approve PT-1   # completes the pending review task / communicator proposal (--reject to reject)
+yarn mercato selena_demo settings autoExecute=true   # show or change demo settings
+yarn mercato selena_demo alerts    # lot quality alerts
+yarn mercato selena_demo approve-alert L2611-0457 [--reject | --reject-lotBlock | --reject-qualitySummary | --reject-labTask]
+yarn mercato selena_demo retry [workflowInstanceId]   # replay failed runs, or one run parked after an agent step
 yarn mercato selena_demo reset     # delete demo-tenant business data, then seed
 ```
