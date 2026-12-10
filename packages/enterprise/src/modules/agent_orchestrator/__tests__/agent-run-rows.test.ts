@@ -49,4 +49,27 @@ describe('buildRunRows', () => {
     expect(row.inputTokens).toBe(900)
     expect(row.outputTokens).toBe(120)
   })
+
+  it('summarizes a proposal run by its planned actions and rationale', () => {
+    const [row] = buildRunRows(
+      [
+        {
+          id: 'run-5',
+          status: 'ok',
+          created_at: '2026-12-10T10:00:00.000Z',
+          output: JSON.stringify({
+            kind: 'proposal',
+            proposal: {
+              rationale: 'Reply matches the approved rejection',
+              options: [{ id: 'primary', confidence: 0.94, actions: [{ type: 'selena_demo.customer_reply.record' }, { type: 'selena_demo.goodwill.grant' }] }],
+            },
+          }),
+        },
+      ],
+      [],
+    )
+    expect(row.result).toBe('customer_reply.record · goodwill.grant')
+    expect(row.resultDetail).toBe('Reply matches the approved rejection')
+    expect(row.confidence).toBe(0.94)
+  })
 })

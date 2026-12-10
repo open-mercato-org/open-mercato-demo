@@ -308,7 +308,7 @@ export default function AgentDetailPage({ params }: { params?: { id?: string } }
           </TabsList>
 
           <TabsContent value="overview" className="pt-4">
-            <OverviewTab agentId={agent.id} metrics={metrics} runs={runs} active={activeValue === 'overview'} onNavigate={selectTab} />
+            <OverviewTab agentId={agent.id} metrics={metrics} runs={runs} active={activeValue === 'overview'} integrityRuleCount={agent.integrityRules.length} onNavigate={selectTab} />
           </TabsContent>
           <TabsContent value="activity" className="pt-4">
             <ActivityTab agentId={agent.id} runs={runs} proposals={proposals} />

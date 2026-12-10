@@ -85,6 +85,8 @@ const RESULT_DETAIL_KEYS = ['rationale', 'summary', 'summaryEn', 'summaryPl', 'r
 /** The headline and a one-line explanation of a run's output, read from its common fields. */
 export function resultOf(output: unknown): { result: string | null; resultDetail: string | null; outputConfidence: number | null } {
   const outer = asObject(output)
+  const proposal = asObject(outer?.proposal)
+  if (proposal) return proposalResultOf(proposal)
   const data = asObject(outer?.data) ?? outer
   if (!data) return { result: null, resultDetail: null, outputConfidence: null }
   const pick = (keys: readonly string[]) => {
@@ -95,6 +97,22 @@ export function resultOf(output: unknown): { result: string | null; resultDetail
     return null
   }
   return { result: pick(RESULT_HEADLINE_KEYS), resultDetail: pick(RESULT_DETAIL_KEYS), outputConfidence: asNumber(data.confidence) }
+}
+
+function proposalResultOf(proposal: Record<string, unknown>): { result: string | null; resultDetail: string | null; outputConfidence: number | null } {
+  const options = Array.isArray(proposal.options) ? proposal.options : []
+  const lead = asObject(options[0])
+  const actions = Array.isArray(lead?.actions) ? lead.actions : []
+  const actionNames = actions
+    .map((action) => asObject(action)?.type)
+    .filter((type): type is string => typeof type === 'string' && type.length > 0)
+    .map((type) => type.split('.').slice(1).join('.') || type)
+  const rationale = [proposal.rationale, lead?.rationale].find((value): value is string => typeof value === 'string' && value.trim().length > 0)
+  return {
+    result: actionNames.length > 0 ? actionNames.join(' · ') : null,
+    resultDetail: rationale?.trim() ?? null,
+    outputConfidence: asNumber(lead?.confidence) ?? asNumber(proposal.confidence),
+  }
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
