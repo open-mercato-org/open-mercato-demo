@@ -21,7 +21,7 @@ import {
 import { runStatusLabelKey, runStatusVariant } from '../cockpitStatus'
 import { buildSpanTimeline } from '../../lib/trace/spanTimeline'
 import { buildSpanTree, flattenSpanTree, splitSpanName } from '../../lib/trace/spanTree'
-import { deriveLlmStepRows, type LlmStepRow } from './llmStepRows'
+import { deriveLlmStepRows, fidelityBadgeVariant, formatCostMicros, type LlmStepRow } from './llmStepRows'
 import { LlmStepPanels } from './LlmStepPanels'
 import { OffloadStatusNote } from './OffloadStatusNote'
 import { ArtifactExpander, SummaryDisplay, hasSummary } from './TraceContent'
@@ -228,6 +228,29 @@ function RunDetails({ run, agentLabel }: { run: RunView; agentLabel: string }) {
   )
 }
 
+function LlmParameters({ row }: { row: LlmStepRow }) {
+  const t = useT()
+  if (!row.recorded) return <span className="text-muted-foreground">{t('agent_orchestrator.trace.notRecorded')}</span>
+  return (
+    <span className="block space-y-0.5">
+      {row.parameters.length === 0 ? (
+        <span className="block text-muted-foreground">{t('agent_orchestrator.trace.providerDefault')}</span>
+      ) : (
+        row.parameters.map((parameter) => (
+          <span key={parameter.name} className="block break-all font-mono text-xs">
+            {parameter.name}={parameter.value}
+          </span>
+        ))
+      )}
+      {row.ignoredParameters.length > 0 ? (
+        <span className="block text-xs text-muted-foreground">
+          {t('agent_orchestrator.trace.paramsIgnored', undefined, { names: row.ignoredParameters.join(', ') })}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
 function SpanDetails({ span, llmRow, toolCall }: { span: SpanView; llmRow: LlmStepRow | null; toolCall: ToolCallView | null }) {
   const t = useT()
   const locale = useLocale()
@@ -239,9 +262,25 @@ function SpanDetails({ span, llmRow, toolCall }: { span: SpanView; llmRow: LlmSt
         <DetailSection title={t('agent_orchestrator.traces.explorer.section.model', 'Model')}>
           <DetailList
             items={[
-              { label: t('agent_orchestrator.traces.explorer.model', 'Model'), value: llmRow.responseModel ?? llmRow.requestModel, mono: true },
+              {
+                label: t('agent_orchestrator.traces.explorer.model', 'Model'),
+                value: llmRow.requestModel && llmRow.responseModel && llmRow.requestModel !== llmRow.responseModel
+                  ? `${llmRow.requestModel} → ${llmRow.responseModel}`
+                  : llmRow.responseModel ?? llmRow.requestModel,
+                mono: true,
+              },
               { label: t('agent_orchestrator.traces.explorer.provider', 'Provider'), value: llmRow.provider, mono: true },
               { label: t('agent_orchestrator.traces.explorer.finishReason', 'Finish reason'), value: llmRow.finishReasons.join(', '), mono: true },
+              { label: t('agent_orchestrator.trace.parameters'), value: <LlmParameters row={llmRow} /> },
+              {
+                label: t('agent_orchestrator.trace.columns.fidelity'),
+                value: llmRow.fidelity ? (
+                  <StatusBadge variant={fidelityBadgeVariant(llmRow.fidelity)}>
+                    {t(`agent_orchestrator.trace.fidelity.${llmRow.fidelity}`)}
+                  </StatusBadge>
+                ) : null,
+              },
+              { label: t('agent_orchestrator.trace.costPerStep'), value: llmRow.costMicros == null ? null : formatCostMicros(llmRow.costMicros, llmRow.currency, locale) },
             ]}
           />
         </DetailSection>
@@ -489,7 +528,7 @@ export function TraceExplorer({ run, agentLabel, spans, toolCalls, canViewConten
     <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm" data-testid="trace-explorer">
       <div className="grid lg:grid-cols-5">
         <div className="flex min-w-0 flex-col border-b border-border lg:col-span-3 lg:border-b-0 lg:border-r">
-          <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
             <SearchInput
               size="sm"
               value={query}
@@ -646,7 +685,7 @@ export function TraceExplorer({ run, agentLabel, spans, toolCalls, canViewConten
         </div>
 
         <div className="flex min-w-0 flex-col lg:col-span-2" data-testid="trace-explorer-detail">
-          <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
             <span className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md ${kindStyle(selectedKind).chip}`}>
               <SelectedIcon className="size-3.5" />
             </span>
