@@ -7,6 +7,7 @@ import { buildFeatureNotificationFromType } from '@open-mercato/core/modules/not
 import { resolveNotificationService } from '@open-mercato/core/modules/notifications/lib/notificationService'
 import { sendSignal } from '@open-mercato/core/modules/workflows/lib/signal-handler'
 import {
+  lotAlertBlockNowInputSchema,
   lotAlertExecuteInputSchema,
   lotAlertStartInputSchema,
   type LotAlertDecisionKey,
@@ -16,7 +17,7 @@ import { SELENA_CLAIM_WORKFLOW_IDS } from '../lib/constants'
 import { queryRows, readStringColumn } from '../lib/db'
 import { normalizeLotNumber } from '../lib/cluster'
 import { SELENA_AWAIT_QA_STEP_ID, SELENA_LOT_ALERT_SIGNAL } from '../lib/lotAlertSignals'
-import { readLotAlert, updateLotAlert } from '../lib/lotAlerts'
+import { findLotAlertById, readLotAlert, updateLotAlert } from '../lib/lotAlerts'
 import { resolveCommandScope, runNestedCommand, type SelenaCommandScope } from '../lib/workflowCommands'
 import { emitSelenaDemoEvent } from '../events'
 import { SELENA_LOT_ALERT_NOTIFICATION, notificationTypes } from '../notifications'
@@ -234,5 +235,40 @@ const lotAlertExecuteCommand: CommandHandler<unknown, LotAlertExecuteResult> = {
   },
 }
 
+type LotAlertBlockNowResult = { alertId: string; lotNumber: string; lotsBlocked: number }
+
+const lotAlertBlockNowCommand: CommandHandler<unknown, LotAlertBlockNowResult> = {
+  id: 'selena_demo.lot_alert.block_now',
+  async execute(rawInput, ctx) {
+    const input = lotAlertBlockNowInputSchema.parse(rawInput)
+    const scope = resolveCommandScope(ctx)
+    const em = forkEm(ctx)
+    const { translate } = await resolveTranslations()
+    const alert = await findLotAlertById(em, scope.tenantId, input.alertId)
+    if (!alert) throw new Error('[internal] lot alert not found')
+    const reason = input.reason?.trim() || translate(
+      'selena_demo.lotAlert.block.defaultReason',
+      'Immediate hold while lot alert {lot} waits for the quality decision.',
+      { lot: alert.lotNumber },
+    )
+    const lotsBlocked = await blockLotEverywhere(ctx, scope, alert.lotNumber, reason)
+    if (lotsBlocked > 0) {
+      const claims = await readAlertClaims(em, scope.tenantId, alert.claimIds)
+      await commentOnClaims(ctx, scope.tenantId, claims, translate(
+        'selena_demo.lotAlert.comments.blockedNow',
+        'Lot {lot} was put on hold in every warehouse right away, before the quality decision. Reason: {reason}',
+        { lot: alert.lotNumber, reason },
+      ))
+    }
+    await emitSelenaDemoEvent(
+      'selena_demo.lot_alert.updated',
+      { alertId: input.alertId, lotNumber: alert.lotNumber, tenantId: scope.tenantId, organizationId: scope.organizationId },
+      { tenantId: scope.tenantId, organizationId: scope.organizationId },
+    )
+    return { alertId: input.alertId, lotNumber: alert.lotNumber, lotsBlocked }
+  },
+}
+
 registerCommand(lotAlertStartCommand)
+registerCommand(lotAlertBlockNowCommand)
 registerCommand(lotAlertExecuteCommand)

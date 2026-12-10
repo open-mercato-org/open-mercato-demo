@@ -629,6 +629,17 @@ export const lotAlertStartInputSchema = z.object({
   workflowInstanceId: z.string().uuid(),
 })
 
+export const lotAlertBlockNowInputSchema = z.object({
+  alertId: z.string().uuid(),
+  reason: z.string().trim().max(500).optional(),
+})
+
+export const lotAlertBlockNowResultSchema = z.object({
+  alertId: z.string(),
+  lotNumber: z.string(),
+  lotsBlocked: z.number().int(),
+})
+
 export const lotAlertExecuteInputSchema = z.object({
   alertId: z.string().uuid(),
   lotNumber: z.string().min(1),
@@ -661,6 +672,9 @@ export const selenaLotAlertViewSchema = z.object({
   actions: lotQualityActionsSchema.nullable(),
   decisions: z.record(z.string(), z.enum(['approve', 'reject'])).nullable(),
   pendingTaskId: z.string().nullable(),
+  pendingTaskOrganization: z.object({ id: z.string(), name: z.string().nullable() }).nullable().default(null),
+  viewerUserId: z.string().nullable().optional(),
+  viewerOrganizationId: z.string().nullable().optional(),
   agentRuns: z.array(z.object({
     runId: z.string(),
     agentId: z.string(),

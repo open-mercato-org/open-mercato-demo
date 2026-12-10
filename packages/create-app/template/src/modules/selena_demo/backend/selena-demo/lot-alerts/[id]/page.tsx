@@ -17,7 +17,7 @@ import { NextStepCallout, type NextStepTone } from '../../../../components/NextS
 import { useSelenaFormatters } from '../../../../components/useSelenaFormatters'
 import { agentLabel, formatElapsed } from '../../../../components/labels'
 import { CountryChip, alertBadgeValue, type Translate } from '../../../../components/lot-alert/lotAlertUi'
-import { LotAlertProposals } from '../../../../components/lot-alert/LotAlertProposals'
+import { LotAlertDecisionSection, LotBlockNowButton } from '../../../../components/lot-alert/LotAlertDecision'
 
 type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'not_found' } | { kind: 'ready'; view: SelenaLotAlertView }
 
@@ -313,8 +313,8 @@ export default function SelenaLotAlertPage({ params }: { params?: { id?: string 
             testId="selena-lot-alert-next-step"
             action={step.showTask && view.pendingTaskId ? (
               <Button asChild size="sm">
-                <a href={`/backend/tasks/${view.pendingTaskId}`} data-testid="selena-lot-alert-task">
-                  {t('selena_demo.lotAlert.openTask', 'Open QA decision task')}
+                <a href="#selena-lot-alert-proposals" data-testid="selena-lot-alert-task">
+                  {t('selena_demo.lotAlert.decide.here', 'Decide on this page')}
                 </a>
               </Button>
             ) : undefined}
@@ -340,12 +340,13 @@ export default function SelenaLotAlertPage({ params }: { params?: { id?: string 
           </StorySection>
           <StorySection
             step={3}
+            id="selena-lot-alert-proposals"
             testId="selena-lot-alert-proposals"
             title={t('selena_demo.lotAlert.sections.proposals', 'Proposals')}
-            description={t('selena_demo.lotAlert.sections.proposalsDescription', 'The actions agent proposed three steps; the quality manager decides each one in a single task.')}
+            description={t('selena_demo.lotAlert.sections.proposalsDescription', 'The actions agent proposed three steps; the quality manager approves or rejects each one here.')}
           >
             {view.actions ? (
-              <LotAlertProposals actions={view.actions} decisions={view.decisions} />
+              <LotAlertDecisionSection view={view} onDone={() => { void load() }} />
             ) : (
               <p className="text-sm text-muted-foreground">{t('selena_demo.lotAlert.proposalsPending', 'The actions agent has not proposed anything yet.')}</p>
             )}
@@ -355,6 +356,7 @@ export default function SelenaLotAlertPage({ params }: { params?: { id?: string 
             testId="selena-lot-alert-stock"
             title={t('selena_demo.lotAlert.sections.stock', 'Stock per warehouse')}
             description={t('selena_demo.lotAlert.sections.stockDescription', 'Status of this lot in each country warehouse.')}
+            aside={isExecuted(view) ? undefined : <LotBlockNowButton view={view} onDone={() => { void load() }} />}
           >
             {view.lotStatuses.length > 0 ? (
               <ul className="flex flex-col divide-y divide-border text-sm">

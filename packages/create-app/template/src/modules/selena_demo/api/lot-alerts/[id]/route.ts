@@ -27,6 +27,8 @@ export async function GET(req: Request, routeCtx: RouteContext) {
     return NextResponse.json({
       ...view,
       claims: allowed ? view.claims.filter((claim) => allowed.has(claim.organizationId)) : view.claims,
+      viewerUserId: context.userId,
+      viewerOrganizationId: context.selectedOrganizationId,
     })
   })
 }

@@ -7,28 +7,22 @@ import { Label } from '@open-mercato/ui/primitives/label'
 import { Textarea } from '@open-mercato/ui/primitives/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@open-mercato/ui/primitives/select'
 import { Spinner } from '@open-mercato/ui/primitives/spinner'
-import { apiCall, withScopedApiRequestHeaders } from '@open-mercato/ui/backend/utils/apiCall'
-import { buildOptimisticLockHeader } from '@open-mercato/ui/backend/utils/optimisticLock'
+import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { useGuardedMutation } from '@open-mercato/ui/backend/injection/useGuardedMutation'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { SELENA_PROPOSED_STATUSES, type ClaimInsightResponse, type ClaimReplyEdit } from '../../../data/validators'
 import { statusPresentation } from '../../../components/labels'
+import {
+  canTakeTask,
+  completeWorkflowTask,
+  failureMessage,
+  loadTaskAccess,
+  takeWorkflowTask,
+  type TaskAccess,
+} from '../../../components/workflowTask'
 
 type Verdict = 'approve' | 'reject'
-
-type TaskAccess = {
-  canComplete: boolean
-  canClaim: boolean
-  canReassign: boolean
-  updatedAt: string | null
-}
-
-type TaskDetailResponse = {
-  data?: { canComplete?: boolean; canClaim?: boolean; canReassign?: boolean; updatedAt?: string | null }
-}
-
-type FailureBody = { error?: string } | null
 
 const DECISION_CONTEXT_ID = 'selena_demo:claim-decision'
 
@@ -44,22 +38,6 @@ const STEP_QUESTION: Record<string, [string, string]> = {
   qm_review: ['selena_demo.claimInsight.act.question.decision', 'Do you accept the agents’ proposal?'],
   remedy_qm_review: ['selena_demo.claimInsight.act.question.remedy', 'Do you approve the proposed remedy?'],
   manual_review: ['selena_demo.claimInsight.act.question.manual', 'Choose the claim status and confirm it.'],
-}
-
-function readTaskAccess(body: TaskDetailResponse | null): TaskAccess | null {
-  const data = body?.data
-  if (!data) return null
-  return {
-    canComplete: data.canComplete === true,
-    canClaim: data.canClaim === true,
-    canReassign: data.canReassign === true,
-    updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
-  }
-}
-
-function failureMessage(body: unknown, fallback: string): string {
-  const error = (body as FailureBody)?.error
-  return typeof error === 'string' && error.length > 0 ? error : fallback
 }
 
 function buildTaskFormData(stepId: string | null, verdict: Verdict, manualStatus: string, comments: string): Record<string, string> {
@@ -94,8 +72,7 @@ export function ClaimDecisionActions({
 
   const loadAccess = React.useCallback(async (): Promise<TaskAccess | null> => {
     if (!taskId) return null
-    const response = await apiCall<TaskDetailResponse>(`/api/workflows/tasks/${taskId}`)
-    const next = response.ok ? readTaskAccess(response.result) : null
+    const next = await loadTaskAccess(taskId)
     setAccess(next)
     setAccessLoaded(true)
     return next
@@ -108,24 +85,14 @@ export function ClaimDecisionActions({
   }, [loadAccess, taskId])
 
   const takeTask = React.useCallback(async (current: TaskAccess): Promise<void> => {
-    if (!taskId || current.canComplete) return
-    if (current.canClaim) {
-      const claimed = await apiCall(`/api/workflows/tasks/${taskId}/claim`, { method: 'POST' })
-      if (!claimed.ok) throw new Error(failureMessage(claimed.result, t('selena_demo.claimInsight.act.claimFailed', 'Could not take the task.')))
-      return
-    }
-    if (current.canReassign && insight.viewerUserId) {
-      const reassigned = await withScopedApiRequestHeaders(buildOptimisticLockHeader(current.updatedAt), () =>
-        apiCall(`/api/workflows/tasks/${taskId}/reassign`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ assignedTo: insight.viewerUserId }),
-        }),
-      )
-      if (!reassigned.ok) throw new Error(failureMessage(reassigned.result, t('selena_demo.claimInsight.act.claimFailed', 'Could not take the task.')))
-      return
-    }
-    throw new Error(t('selena_demo.claimInsight.act.notAllowed', 'You cannot decide this task.'))
+    if (!taskId) return
+    await takeWorkflowTask({
+      taskId,
+      access: current,
+      viewerUserId: insight.viewerUserId,
+      claimFailedMessage: t('selena_demo.claimInsight.act.claimFailed', 'Could not take the task.'),
+      notAllowedMessage: t('selena_demo.claimInsight.act.notAllowed', 'You cannot decide this task.'),
+    })
   }, [insight.viewerUserId, t, taskId])
 
   const decide = React.useCallback(async (verdict: Verdict) => {
@@ -136,13 +103,12 @@ export function ClaimDecisionActions({
         await runMutation({
           operation: async () => {
             await takeTask(access)
-            const completed = await apiCall(`/api/workflows/tasks/${task.id}/complete`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ formData, comments: comments.trim() || undefined }),
+            return completeWorkflowTask({
+              taskId: task.id,
+              formData,
+              comments: comments.trim() || undefined,
+              failedMessage: t('selena_demo.claimInsight.act.failed', 'Could not record the decision.'),
             })
-            if (!completed.ok) throw new Error(failureMessage(completed.result, t('selena_demo.claimInsight.act.failed', 'Could not record the decision.')))
-            return completed.result
           },
           context: { formId: DECISION_CONTEXT_ID, resourceKind: 'workflows.user_task', retryLastMutation },
           mutationPayload: { taskId: task.id, verdict },
@@ -196,7 +162,7 @@ export function ClaimDecisionActions({
     : stepId && STEP_QUESTION[stepId]
       ? t(STEP_QUESTION[stepId][0], STEP_QUESTION[stepId][1])
       : t('selena_demo.claimInsight.act.question.decision', 'Do you accept the agents’ proposal?')
-  const canAct = replyProposalId !== null || (access !== null && (access.canComplete || access.canClaim || (access.canReassign && !!insight.viewerUserId)))
+  const canAct = replyProposalId !== null || canTakeTask(access, insight.viewerUserId)
   const busy = submitting !== null
   const commentsId = `selena-decision-comments-${insight.claimId}`
 

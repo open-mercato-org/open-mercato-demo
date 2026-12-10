@@ -147,3 +147,8 @@ Patterns taken from the BizDev demo (`feat/bizdev-pipline`, commit 04e7f2a509), 
 ## Product images
 
 `seed/images/<SKU>.png` are generated illustrations (not product photos). The seed attaches each one to its product and sets it as the main image (`defaultMediaId`/`defaultMediaUrl`). Re-running `yarn mercato selena_demo seed` backfills products that still have no main image and leaves ones that already have one alone.
+
+## Lot alert: decide on the page, hold the lot right away
+
+- The three proposal cards on `/backend/selena-demo/lot-alerts/<id>` each carry Approve / Reject. "Approve all" fills all three; "Save the QA decision" takes the QA task (claim or reassign to you, as on the claim page) and completes it with `{ lotBlock, qualitySummary, labTask, comments? }`. The task lives in the primary organization; from another organization the page says which one to switch to.
+- "Put the lot on hold now" (Stock per warehouse) calls `POST /api/selena_demo/lot-alerts/<id>/block` → command `selena_demo.lot_alert.block_now`: holds the lot in every warehouse via `wms.lots.update`, adds an internal note to each linked claim, and leaves the QA task open. A later approved lot block skips lots already on hold. Needs `selena_demo.claims.process` and `wms.manage_inventory`.

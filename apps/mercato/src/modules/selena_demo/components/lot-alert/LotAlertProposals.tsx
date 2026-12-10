@@ -1,16 +1,67 @@
 "use client"
 
 import * as React from 'react'
-import { CalendarClock, FileText, FlaskConical, Lock, UserRound } from 'lucide-react'
+import { CalendarClock, Check, FileText, FlaskConical, Lock, UserRound, X } from 'lucide-react'
+import { Button } from '@open-mercato/ui/primitives/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@open-mercato/ui/primitives/tabs'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
-import type { LotQualityActions } from '../../data/validators'
+import type { LotAlertDecisionKey, LotQualityActions } from '../../data/validators'
 import { countryFlag } from '../../lib/flags'
 import { SelenaStatusBadge } from '../SelenaStatusBadge'
 import { useSelenaFormatters } from '../useSelenaFormatters'
 import { roleLabel } from './lotAlertUi'
 
 type DecisionValue = 'approve' | 'reject' | undefined
+
+import type { LotAlertDecisionDraft } from '../../lib/lotAlertDecision'
+
+export type { LotAlertDecisionDraft }
+
+export type LotAlertDecisionControl = {
+  draft: LotAlertDecisionDraft
+  onChange: (key: LotAlertDecisionKey, verdict: 'approve' | 'reject') => void
+  disabled: boolean
+}
+
+function DecisionChoice({ decisionKey, title, control }: { decisionKey: LotAlertDecisionKey; title: string; control: LotAlertDecisionControl }) {
+  const t = useT()
+  const value = control.draft[decisionKey]
+  return (
+    <div
+      role="group"
+      aria-label={t('selena_demo.lotAlert.decide.choiceLabel', 'Decision on {title}', { title })}
+      className="grid grid-cols-2 gap-2 border-t border-border pt-3"
+      data-testid={`selena-lot-alert-choice-${decisionKey}`}
+    >
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-pressed={value === 'approve'}
+        disabled={control.disabled}
+        className={value === 'approve' ? 'border-status-success-border bg-status-success-bg text-status-success-text hover:bg-status-success-bg' : undefined}
+        onClick={() => control.onChange(decisionKey, 'approve')}
+        data-testid={`selena-lot-alert-approve-${decisionKey}`}
+      >
+        <Check className="size-4" aria-hidden />
+        {t('selena_demo.lotAlert.decide.approve', 'Approve')}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-pressed={value === 'reject'}
+        disabled={control.disabled}
+        className={value === 'reject' ? 'border-status-error-border bg-status-error-bg text-status-error-text hover:bg-status-error-bg' : undefined}
+        onClick={() => control.onChange(decisionKey, 'reject')}
+        data-testid={`selena-lot-alert-reject-${decisionKey}`}
+      >
+        <X className="size-4" aria-hidden />
+        {t('selena_demo.lotAlert.decide.reject', 'Reject')}
+      </Button>
+    </div>
+  )
+}
 
 function decisionBadgeValue(value: DecisionValue): string {
   if (value === 'approve') return 'approved'
@@ -20,6 +71,8 @@ function decisionBadgeValue(value: DecisionValue): string {
 
 type ProposalCardProps = {
   testId: string
+  decisionKey: LotAlertDecisionKey
+  control?: LotAlertDecisionControl
   icon: React.ReactNode
   title: string
   subtitle?: string
@@ -27,9 +80,10 @@ type ProposalCardProps = {
   children: React.ReactNode
 }
 
-function ProposalCard({ testId, icon, title, subtitle, decision, children }: ProposalCardProps) {
+function ProposalCard({ testId, decisionKey, control, icon, title, subtitle, decision, children }: ProposalCardProps) {
+  const shown = control ? control.draft[decisionKey] : decision
   return (
-    <article className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4" data-testid={testId} data-decision={decision ?? 'pending'}>
+    <article className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4" data-testid={testId} data-decision={shown ?? 'pending'}>
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-2.5">
           <span data-selena-chamfer="sm" className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">{icon}</span>
@@ -38,9 +92,10 @@ function ProposalCard({ testId, icon, title, subtitle, decision, children }: Pro
             {subtitle ? <p className="text-xs text-muted-foreground">{subtitle}</p> : null}
           </div>
         </div>
-        <SelenaStatusBadge kind="decision" value={decisionBadgeValue(decision)} />
+        <SelenaStatusBadge kind="decision" value={decisionBadgeValue(shown)} />
       </header>
-      <div className="flex flex-col gap-3 text-sm">{children}</div>
+      <div className="flex flex-1 flex-col gap-3 text-sm">{children}</div>
+      {control ? <DecisionChoice decisionKey={decisionKey} title={title} control={control} /> : null}
     </article>
   )
 }
@@ -48,9 +103,10 @@ function ProposalCard({ testId, icon, title, subtitle, decision, children }: Pro
 type LotAlertProposalsProps = {
   actions: LotQualityActions
   decisions: Record<string, 'approve' | 'reject'> | null
+  control?: LotAlertDecisionControl
 }
 
-export function LotAlertProposals({ actions, decisions }: LotAlertProposalsProps) {
+export function LotAlertProposals({ actions, decisions, control }: LotAlertProposalsProps) {
   const t = useT()
   const { formatDate } = useSelenaFormatters()
   const { lotBlock, qualitySummary, labTask } = actions
@@ -60,6 +116,8 @@ export function LotAlertProposals({ actions, decisions }: LotAlertProposalsProps
       <div className="grid gap-4 lg:grid-cols-3">
         <ProposalCard
           testId="selena-lot-alert-block"
+          decisionKey="lotBlock"
+          control={control}
           icon={<Lock className="size-4" aria-hidden />}
           title={t('selena_demo.lotAlert.actions.block', 'Lot block proposal')}
           subtitle={t('selena_demo.lotAlert.proposals.blockSubtitle', 'Put lot {lot} on hold in every warehouse', { lot: lotBlock.lotNumber })}
@@ -87,6 +145,8 @@ export function LotAlertProposals({ actions, decisions }: LotAlertProposalsProps
         </ProposalCard>
         <ProposalCard
           testId="selena-lot-alert-quality-summary"
+          decisionKey="qualitySummary"
+          control={control}
           icon={<FileText className="size-4" aria-hidden />}
           title={t('selena_demo.lotAlert.actions.summary', 'Quality summary (PL/EN)')}
           subtitle={t('selena_demo.lotAlert.proposals.summarySubtitle', 'Added to every linked claim')}
@@ -113,6 +173,8 @@ export function LotAlertProposals({ actions, decisions }: LotAlertProposalsProps
         </ProposalCard>
         <ProposalCard
           testId="selena-lot-alert-lab"
+          decisionKey="labTask"
+          control={control}
           icon={<FlaskConical className="size-4" aria-hidden />}
           title={t('selena_demo.lotAlert.actions.lab', 'Lab analysis task')}
           subtitle={labTask.title}

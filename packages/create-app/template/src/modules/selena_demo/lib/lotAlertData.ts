@@ -140,7 +140,11 @@ export async function loadLotAlertView(em: EntityManager, tenantId: string, reco
   const taskRow = record.workflowInstanceId
     ? await queryFirst<Record<string, unknown>>(
         em,
-        `select id from user_tasks where tenant_id = ? and workflow_instance_id = ? and status in ('PENDING', 'IN_PROGRESS') order by created_at desc limit 1`,
+        `select t.id, t.organization_id, o.name as organization_name
+           from user_tasks t
+           left join organizations o on o.id = t.organization_id
+          where t.tenant_id = ? and t.workflow_instance_id = ? and t.status in ('PENDING', 'IN_PROGRESS')
+          order by t.created_at desc limit 1`,
         [tenantId, record.workflowInstanceId],
       )
     : null
@@ -183,6 +187,7 @@ export async function loadLotAlertView(em: EntityManager, tenantId: string, reco
     actions: actions.success ? actions.data : null,
     decisions: record.decisions,
     pendingTaskId: readStringColumn(taskRow, 'id'),
+    pendingTaskOrganization: readTaskOrganization(taskRow),
     agentRuns: agentRunRows.map((row) => ({
       runId: String(row.id),
       agentId: readStringColumn(row, 'agent_id') ?? 'agent',
@@ -192,4 +197,9 @@ export async function loadLotAlertView(em: EntityManager, tenantId: string, reco
       href: `${AGENT_TRACE_HREF_PREFIX}${String(row.id)}`,
     })),
   }
+}
+
+function readTaskOrganization(row: Record<string, unknown> | null): { id: string; name: string | null } | null {
+  const id = readStringColumn(row, 'organization_id')
+  return id ? { id, name: readStringColumn(row, 'organization_name') } : null
 }
