@@ -241,6 +241,8 @@
   "agent_orchestrator.agents.list.title": "에이전트 레지스트리",
   "agent_orchestrator.agents.list.viewDefinition": "{agent} 정의 보기",
   "agent_orchestrator.agents.run": "Run",
+  "agent_orchestrator.agents.tags.add": "태그 추가",
+  "agent_orchestrator.agents.tags.edit": "태그 편집",
   "agent_orchestrator.agents.tags.error": "태그를 업데이트할 수 없습니다",
   "agent_orchestrator.agents.tags.filterPlaceholder": "태그 선택",
   "agent_orchestrator.agents.tags.label": "Tags",

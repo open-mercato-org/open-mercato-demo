@@ -241,6 +241,8 @@
   "agent_orchestrator.agents.list.title": "Registro de agentes",
   "agent_orchestrator.agents.list.viewDefinition": "Ver la definición de {agent}",
   "agent_orchestrator.agents.run": "Ejecutar",
+  "agent_orchestrator.agents.tags.add": "Añadir etiqueta",
+  "agent_orchestrator.agents.tags.edit": "Editar etiquetas",
   "agent_orchestrator.agents.tags.error": "No se pudieron actualizar las etiquetas",
   "agent_orchestrator.agents.tags.filterPlaceholder": "Elige una etiqueta",
   "agent_orchestrator.agents.tags.label": "Etiquetas",

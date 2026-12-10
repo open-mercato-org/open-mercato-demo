@@ -1,10 +1,12 @@
 "use client"
 
 import * as React from 'react'
-import { CircleCheck, Clock, Coins, Cpu, Hash, Replace, SlidersHorizontal } from 'lucide-react'
+import { CircleCheck, Clock, Coins, Cpu, Hash, Pencil, Plus, Replace, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { Avatar } from '@open-mercato/ui/primitives/avatar'
 import { StatusBadge } from '@open-mercato/ui/primitives/status-badge'
+import { Tag } from '@open-mercato/ui/primitives/tag'
+import { Popover, PopoverContent, PopoverTrigger } from '@open-mercato/ui/primitives/popover'
 import { SimpleTooltip } from '@open-mercato/ui/primitives/tooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@open-mercato/ui/primitives/select'
 import { TagsInput } from '@open-mercato/ui/backend/inputs/TagsInput'
@@ -74,17 +76,38 @@ export function AgentHeaderCard({
             </div>
             <p className="mt-0.5 font-mono text-xs text-muted-foreground">{agent.id}</p>
             <p className="mt-1 text-sm text-muted-foreground">{agent.description || agent.id}</p>
-            <div className="mt-3 max-w-xl">
-              <span className="text-xs text-muted-foreground">{t('agent_orchestrator.agents.tags.label', 'Tags')}</span>
-              <div className="mt-1">
-                <TagsInput
-                  value={agent.tags}
-                  onChange={onTagsChange}
-                  suggestions={tagSuggestions}
-                  disabled={savingTags}
-                  placeholder={t('agent_orchestrator.agents.tags.placeholder', 'Add a tag…')}
-                />
-              </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="agent-tags">
+              {agent.tags.map((tag) => (
+                <Tag key={tag} variant="neutral">{tag}</Tag>
+              ))}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="2xs"
+                    disabled={savingTags}
+                    className="text-muted-foreground"
+                    data-testid="agent-tags-edit"
+                  >
+                    {agent.tags.length > 0 ? <Pencil className="size-3" aria-hidden /> : <Plus className="size-3" aria-hidden />}
+                    {agent.tags.length > 0
+                      ? t('agent_orchestrator.agents.tags.edit', 'Edit tags')
+                      : t('agent_orchestrator.agents.tags.add', 'Add tag')}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-80 space-y-2 p-3">
+                  <span className="text-xs font-medium text-muted-foreground">{t('agent_orchestrator.agents.tags.label', 'Tags')}</span>
+                  <TagsInput
+                    value={agent.tags}
+                    onChange={onTagsChange}
+                    suggestions={tagSuggestions}
+                    disabled={savingTags}
+                    autoFocus
+                    placeholder={t('agent_orchestrator.agents.tags.placeholder', 'Add a tag…')}
+                  />
+                </PopoverContent>
+              </Popover>
             </div>
           </div>
         </div>

@@ -241,6 +241,8 @@
   "agent_orchestrator.agents.list.title": "Agentenregister",
   "agent_orchestrator.agents.list.viewDefinition": "Definition von {agent} anzeigen",
   "agent_orchestrator.agents.run": "Ausführen",
+  "agent_orchestrator.agents.tags.add": "Tag hinzufügen",
+  "agent_orchestrator.agents.tags.edit": "Tags bearbeiten",
   "agent_orchestrator.agents.tags.error": "Tags konnten nicht aktualisiert werden",
   "agent_orchestrator.agents.tags.filterPlaceholder": "Tag auswählen",
   "agent_orchestrator.agents.tags.label": "Tags",
