@@ -155,6 +155,7 @@
   "agent_orchestrator.agentDetail.recent.emptyDescription": "Läufe erscheinen hier, sobald dieser Agent aufgerufen wird.",
   "agent_orchestrator.agentDetail.recent.openTrace": "Lauf-Trace öffnen",
   "agent_orchestrator.agentDetail.recent.outcome": "Ergebnis",
+  "agent_orchestrator.agentDetail.recent.result": "Ergebnis",
   "agent_orchestrator.agentDetail.recent.title": "Letzte Ausführungen",
   "agent_orchestrator.agentDetail.recent.tokens": "Token",
   "agent_orchestrator.agentDetail.recent.viewAll": "Alle anzeigen",

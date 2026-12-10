@@ -155,6 +155,7 @@
   "agent_orchestrator.agentDetail.recent.emptyDescription": "Przebiegi pojawią się tutaj, gdy tylko ten agent zostanie wywołany.",
   "agent_orchestrator.agentDetail.recent.openTrace": "Otwórz ślad uruchomienia",
   "agent_orchestrator.agentDetail.recent.outcome": "Wynik",
+  "agent_orchestrator.agentDetail.recent.result": "Wynik",
   "agent_orchestrator.agentDetail.recent.title": "Ostatnie uruchomienia",
   "agent_orchestrator.agentDetail.recent.tokens": "Tokeny",
   "agent_orchestrator.agentDetail.recent.viewAll": "Pokaż wszystkie",

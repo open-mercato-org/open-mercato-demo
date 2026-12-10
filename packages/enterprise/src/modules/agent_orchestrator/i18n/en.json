@@ -155,6 +155,7 @@
   "agent_orchestrator.agentDetail.recent.emptyDescription": "Runs appear here as soon as this agent is invoked.",
   "agent_orchestrator.agentDetail.recent.openTrace": "Open run trace",
   "agent_orchestrator.agentDetail.recent.outcome": "Outcome",
+  "agent_orchestrator.agentDetail.recent.result": "Result",
   "agent_orchestrator.agentDetail.recent.title": "Recent runs",
   "agent_orchestrator.agentDetail.recent.tokens": "Tokens",
   "agent_orchestrator.agentDetail.recent.viewAll": "View all",

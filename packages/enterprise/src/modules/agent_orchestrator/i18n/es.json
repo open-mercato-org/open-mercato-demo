@@ -155,6 +155,7 @@
   "agent_orchestrator.agentDetail.recent.emptyDescription": "Las ejecuciones aparecen aquí en cuanto se invoca este agente.",
   "agent_orchestrator.agentDetail.recent.openTrace": "Abrir traza de la ejecución",
   "agent_orchestrator.agentDetail.recent.outcome": "Resultado",
+  "agent_orchestrator.agentDetail.recent.result": "Resultado",
   "agent_orchestrator.agentDetail.recent.title": "Ejecuciones recientes",
   "agent_orchestrator.agentDetail.recent.tokens": "Tokens de uso",
   "agent_orchestrator.agentDetail.recent.viewAll": "Ver todas",

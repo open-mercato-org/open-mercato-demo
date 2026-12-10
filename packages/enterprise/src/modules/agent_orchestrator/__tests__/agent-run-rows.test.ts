@@ -24,4 +24,29 @@ describe('buildRunRows', () => {
     )
     expect(row.outcome).toBe('pending')
   })
+
+  it('reads the subject, result and eval from JSON-string payloads', () => {
+    const [row] = buildRunRows(
+      [
+        {
+          id: 'run-4',
+          status: 'ok',
+          created_at: '2026-12-10T10:00:00.000Z',
+          input: JSON.stringify({ claimId: 'a3aec409-1111-4111-8111-111111111111' }),
+          output: JSON.stringify({ kind: 'decision', data: { proposedStatus: 'lab_test_required', rationale: 'Frost damage pattern', confidence: 0.89 } }),
+          eval_passed: true,
+          input_tokens: 900,
+          output_tokens: 120,
+        },
+      ],
+      [],
+    )
+    expect(row.claim).not.toBe('run-4')
+    expect(row.result).toBe('lab_test_required')
+    expect(row.resultDetail).toBe('Frost damage pattern')
+    expect(row.confidence).toBe(0.89)
+    expect(row.evalPassed).toBe(true)
+    expect(row.inputTokens).toBe(900)
+    expect(row.outputTokens).toBe(120)
+  })
 })

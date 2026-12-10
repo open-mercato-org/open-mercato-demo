@@ -1,6 +1,6 @@
 import type { StatusMap } from '@open-mercato/ui/primitives/status-badge'
 import { formatTimeShort } from '../../../../components/types'
-import { subjectLabelOf } from '../../../../components/subjectRef'
+import { shortCaseId, subjectRefOf } from '../../../../components/subjectRef'
 
 export type Autonomy = 'auto' | 'review' | 'gated'
 export type Health = 'good' | 'watch' | 'poor' | 'new'
@@ -16,6 +16,13 @@ export type RunRow = {
   when: string | null
   durationMs: number | null
   tokens: number | null
+  inputTokens: number | null
+  outputTokens: number | null
+  /** The agent's headline answer, read from its output (e.g. a proposed status). */
+  result: string | null
+  /** A one-line explanation from the output (rationale or summary), when present. */
+  resultDetail: string | null
+  evalPassed: boolean | null
 }
 
 export type AgentMetrics = {
@@ -59,7 +66,43 @@ function asNumber(value: unknown): number | null {
   return null
 }
 function asObject(value: unknown): Record<string, unknown> | null {
+  if (typeof value === 'string' && value.trimStart().startsWith('{')) {
+    try {
+      return asObject(JSON.parse(value))
+    } catch {
+      return null
+    }
+  }
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+}
+function asBoolean(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null
+}
+
+const RESULT_HEADLINE_KEYS = ['proposedStatus', 'status', 'decision', 'verdict', 'outcome', 'label', 'title', 'titleEn', 'titlePl']
+const RESULT_DETAIL_KEYS = ['rationale', 'summary', 'summaryEn', 'summaryPl', 'reason', 'explanation']
+
+/** The headline and a one-line explanation of a run's output, read from its common fields. */
+export function resultOf(output: unknown): { result: string | null; resultDetail: string | null; outputConfidence: number | null } {
+  const outer = asObject(output)
+  const data = asObject(outer?.data) ?? outer
+  if (!data) return { result: null, resultDetail: null, outputConfidence: null }
+  const pick = (keys: readonly string[]) => {
+    for (const key of keys) {
+      const value = data[key]
+      if (typeof value === 'string' && value.trim()) return value.trim()
+    }
+    return null
+  }
+  return { result: pick(RESULT_HEADLINE_KEYS), resultDetail: pick(RESULT_DETAIL_KEYS), outputConfidence: asNumber(data.confidence) }
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function subjectOf(input: Record<string, unknown> | null, runId: string): string {
+  const ref = subjectRefOf(input)
+  if (!ref) return shortCaseId(runId)
+  return UUID_PATTERN.test(ref) ? shortCaseId(ref) : ref
 }
 function fieldOf(item: Record<string, unknown>, ...keys: string[]): string {
   for (const key of keys) {
@@ -98,18 +141,24 @@ export function buildRunRows(
     else if (!proposal) outcome = run.status === 'ok' ? 'completed' : 'pending'
     else if (OVERRIDDEN.includes(disposition)) outcome = 'overridden'
     else if (disposition === 'approved' || disposition === 'auto_approved') outcome = 'applied'
+    const { result, resultDetail, outputConfidence } = resultOf(run.output)
     const inputTokens = asNumber(run.input_tokens ?? run.inputTokens)
     const outputTokens = asNumber(run.output_tokens ?? run.outputTokens)
     return {
       id: runId,
-      claim: subjectLabelOf(input, runId),
+      claim: subjectOf(input, runId),
       decision:
         (payload && fieldOf(payload, 'decision', 'action', 'label')) || fieldOf(run, 'result_kind', 'resultKind') || '—',
-      confidence: proposal ? asNumber(proposal.confidence) : null,
+      confidence: (proposal ? asNumber(proposal.confidence) : null) ?? asNumber(run.confidence) ?? outputConfidence,
       outcome,
       when: fieldOf(run, 'created_at', 'createdAt') || null,
       durationMs: asNumber(run.latency_ms ?? run.latencyMs),
       tokens: inputTokens == null && outputTokens == null ? null : (inputTokens ?? 0) + (outputTokens ?? 0),
+      inputTokens,
+      outputTokens,
+      result,
+      resultDetail,
+      evalPassed: asBoolean(run.eval_passed ?? run.evalPassed),
     }
   })
 }

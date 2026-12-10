@@ -155,6 +155,7 @@
   "agent_orchestrator.agentDetail.recent.emptyDescription": "이 에이전트가 호출되면 실행 기록이 여기에 표시됩니다.",
   "agent_orchestrator.agentDetail.recent.openTrace": "실행 트레이스 열기",
   "agent_orchestrator.agentDetail.recent.outcome": "결과",
+  "agent_orchestrator.agentDetail.recent.result": "결과",
   "agent_orchestrator.agentDetail.recent.title": "최근 실행",
   "agent_orchestrator.agentDetail.recent.tokens": "토큰",
   "agent_orchestrator.agentDetail.recent.viewAll": "모두 보기",
