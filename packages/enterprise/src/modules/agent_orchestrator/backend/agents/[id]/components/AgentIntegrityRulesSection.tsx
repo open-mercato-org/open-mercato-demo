@@ -11,6 +11,8 @@ import { guardrailKindLabelKey } from '../../../../components/guardrailEvidence'
 
 type AgentIntegrityRulesSectionProps = {
   agent: Pick<AgentDetailView, 'integrityRules' | 'integritySetVersion'>
+  /** Render only the rule list — the host supplies the title and intro. */
+  bare?: boolean
 }
 
 type Effect = 'block' | 'flag' | 'drop' | 'repair' | 'review' | 'abstain'
@@ -94,18 +96,22 @@ function RuleBinding({ rule }: { rule: IntegrityRuleView }) {
   return null
 }
 
-export function AgentIntegrityRulesSection({ agent }: AgentIntegrityRulesSectionProps) {
+export function AgentIntegrityRulesSection({ agent, bare = false }: AgentIntegrityRulesSectionProps) {
   const t = useT()
   if (!agent.integrityRules.length) return null
   return (
     <section className="space-y-2" data-testid="agent-integrity-rules">
-      <SectionHeader title={t('agent_orchestrator.agentDetail.integrity.title')} count={agent.integrityRules.length} />
-      <p className="text-sm text-muted-foreground">
-        {t(
-          'agent_orchestrator.agentDetail.integrity.intro',
-          'Integrity rules check every result this agent produces before anyone acts on it. A rule that blocks stops the run; a rule that flags sends the result to a person for review.',
-        )}
-      </p>
+      {bare ? null : (
+        <>
+          <SectionHeader title={t('agent_orchestrator.agentDetail.integrity.title')} count={agent.integrityRules.length} />
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'agent_orchestrator.agentDetail.integrity.intro',
+              'Integrity rules check every result this agent produces before anyone acts on it. A rule that blocks stops the run; a rule that flags sends the result to a person for review.',
+            )}
+          </p>
+        </>
+      )}
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <ul className="divide-y divide-border" aria-label={t('agent_orchestrator.agentDetail.integrity.title')}>
           {agent.integrityRules.map((rule, index) => {

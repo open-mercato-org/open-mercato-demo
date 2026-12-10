@@ -7,7 +7,6 @@ import { Button } from '@open-mercato/ui/primitives/button'
 import { Tag } from '@open-mercato/ui/primitives/tag'
 import { SegmentedControl, SegmentedControlItem } from '@open-mercato/ui/primitives/segmented-control'
 import { MarkdownContent } from '@open-mercato/ui/backend/markdown/MarkdownContent'
-import { SectionHeader } from '@open-mercato/ui/backend/SectionHeader'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { useT, useLocale } from '@open-mercato/shared/lib/i18n/context'
 import { formatNumber, type AgentDetailView, type AgentPrincipalView, type SkillDetailView } from '../../../../components/types'
@@ -39,12 +38,12 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <div className="space-y-4">
-        <section className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <SectionHeader title={t('agent_orchestrator.agentDetail.fields.instructions', 'Instructions')} />
-            <div className="flex items-center gap-2">
+    <div className="divide-y divide-border rounded-xl border border-border bg-card" data-testid="agent-configuration">
+      <ConfigRow
+        title={t('agent_orchestrator.agentDetail.fields.instructions', 'Instructions')}
+        description={t('agent_orchestrator.agentDetail.config.describe.instructions', "What the agent is told to do on every run.")}
+        actions={(
+          <div className="flex items-center gap-2">
               {agent.instructions ? (
                 <SegmentedControl
                   size="sm"
@@ -65,7 +64,8 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
                 {t('agent_orchestrator.agentDetail.copy', 'Copy')}
               </Button>
             </div>
-          </div>
+        )}
+      >
           {agent.instructions && instructionsView === 'read' ? (
             <div className="max-h-160 overflow-auto rounded-lg border border-border bg-card p-4" data-testid="agent-instructions-rendered">
               <MarkdownContent
@@ -79,13 +79,12 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
               {agent.instructions || t('agent_orchestrator.agentDetail.defaultValue')}
             </pre>
           )}
-        </section>
-
-        <section className="space-y-2">
-          <SectionHeader
-            title={t('agent_orchestrator.agentDetail.fields.tools', 'Tools')}
-            count={agent.tools.length ? agent.tools.length : undefined}
-          />
+      </ConfigRow>
+      <ConfigRow
+        title={t('agent_orchestrator.agentDetail.fields.tools', 'Tools')}
+        description={t('agent_orchestrator.agentDetail.config.describe.tools', "Functions the agent may call to read or change data.")}
+          count={agent.tools.length || undefined}
+      >
           {agent.tools.length ? (
             <ul className="grid gap-2 sm:grid-cols-2" data-testid="agent-tools">
               {agent.tools.map((tool) => {
@@ -107,92 +106,13 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
           ) : (
             <p className="text-sm text-muted-foreground">{t('agent_orchestrator.agentDetail.noTools')}</p>
           )}
-        </section>
-      </div>
+      </ConfigRow>
 
-      <div className="space-y-4">
-        <section className="space-y-2">
-          <SectionHeader title={t('agent_orchestrator.agentDetail.config.runtime', 'Runtime')} />
-          <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-4 text-sm">
-            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.fields.provider', 'Provider')}</dt>
-            <dd className="font-mono text-foreground">{agent.defaultProvider ?? defaultValue}</dd>
-            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.fields.model', 'Model')}</dt>
-            <dd className="font-mono text-foreground">{agent.defaultModel ?? defaultValue}</dd>
-            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.fields.maxSteps', 'Max steps')}</dt>
-            <dd className="tabular-nums text-foreground">{agent.loopMaxSteps != null ? String(agent.loopMaxSteps) : defaultValue}</dd>
-            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.config.runtimeKind', 'Runtime')}</dt>
-            <dd className="font-mono text-foreground">{agent.runtime}</dd>
-            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.config.resultKind', 'Result kind')}</dt>
-            <dd className="text-foreground">{agent.resultKind}</dd>
-            {/* The DECLARED type is an authoring fact and sits beside — never
-                instead of — the runtime result kind; the two may legitimately
-                disagree. */}
-            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.config.agentType', 'Agent type')}</dt>
-            <dd className="text-foreground">
-              {agent.agentType
-                ? t(`agent_orchestrator.agents.list.agentType.${agent.agentType}`)
-                : t('agent_orchestrator.agents.list.agentType.undeclared', 'Undeclared')}
-            </dd>
-          </dl>
-        </section>
-
-        <section className="space-y-2">
-          <SectionHeader title={t('agent_orchestrator.agentDetail.fields.allowedActions', 'Allowed actions')} />
-          {/* `null` = no narrowing declared (the whole catalogue); an EMPTY list =
-              everything declared fell outside the catalogue and was dropped. The
-              two must not read the same — one is permissive, the other forbids
-              every effect. */}
-          {agent.allowedActions == null ? (
-            <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-              {t('agent_orchestrator.agentDetail.allowedActions.catalogue')}
-            </p>
-          ) : agent.allowedActions.length === 0 ? (
-            <p className="rounded-xl border border-border bg-card p-4 text-sm text-status-warning-text">
-              {t('agent_orchestrator.agentDetail.allowedActions.none')}
-            </p>
-          ) : (
-            <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-              <p className="text-sm text-muted-foreground">
-                {t('agent_orchestrator.agentDetail.allowedActions.narrowed', undefined, {
-                  count: agent.allowedActions.length,
-                })}
-              </p>
-              <div className="flex flex-wrap gap-1">
-                {agent.allowedActions.map((action) => (
-                  <Tag key={action} variant="neutral">{action}</Tag>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-
-        <AgentIntegrityRulesSection agent={agent} />
-
-        <AgentAccessSection principal={agent.principal} agentId={agent.id} onPrincipalChange={onPrincipalChange} />
-
-        <section className="space-y-2">
-          <SectionHeader title={t('agent_orchestrator.agentDetail.tokens.runtimeTitle', 'Token usage')} />
-          {runtimeTokens ? (
-            <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-4 text-sm">
-              <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.tokens.perRun', 'Per run (avg)')}</dt>
-              <dd className="tabular-nums text-foreground">
-                {formatNumber(runtimeTokens.inputAvg, locale)} {t('agent_orchestrator.agentDetail.tokens.in', 'in')} · {formatNumber(runtimeTokens.outputAvg, locale)} {t('agent_orchestrator.agentDetail.tokens.out', 'out')}
-              </dd>
-              <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.tokens.recentTotal', 'Recent {count} runs', { count: runtimeTokens.count })}</dt>
-              <dd className="tabular-nums text-foreground">
-                {formatNumber(runtimeTokens.inputTotal, locale)} {t('agent_orchestrator.agentDetail.tokens.in', 'in')} · {formatNumber(runtimeTokens.outputTotal, locale)} {t('agent_orchestrator.agentDetail.tokens.out', 'out')}
-              </dd>
-            </dl>
-          ) : (
-            <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">{t('agent_orchestrator.agentDetail.tokens.none', 'No runs have reported token usage yet.')}</p>
-          )}
-        </section>
-
-        <section className="space-y-2">
-          <SectionHeader
-            title={t('agent_orchestrator.agentDetail.fields.skills', 'Skills')}
-            count={agent.skillDetails.length ? agent.skillDetails.length : undefined}
-          />
+      <ConfigRow
+        title={t('agent_orchestrator.agentDetail.fields.skills', 'Skills')}
+        description={t('agent_orchestrator.agentDetail.config.describe.skills', "Reusable know-how loaded into the agent's context.")}
+          count={agent.skillDetails.length || undefined}
+      >
           {agent.skillDetails.length ? (
             <ul className="space-y-2">
               {agent.skillDetails.map((skill) => (
@@ -221,11 +141,109 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
           ) : (
             <p className="text-sm text-muted-foreground">{t('agent_orchestrator.agentDetail.noSkills')}</p>
           )}
-        </section>
+      </ConfigRow>
 
-        {agent.subAgents.length ? (
-          <section className="space-y-2">
-            <SectionHeader title={t('agent_orchestrator.agentDetail.fields.subAgents')} />
+      <ConfigRow
+        title={t('agent_orchestrator.agentDetail.config.runtime', 'Runtime')}
+        description={t('agent_orchestrator.agentDetail.config.describe.runtime', "Which model runs the agent and how many steps it may take.")}
+      >
+          <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-sm">
+            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.fields.provider', 'Provider')}</dt>
+            <dd className="font-mono text-foreground">{agent.defaultProvider ?? defaultValue}</dd>
+            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.fields.model', 'Model')}</dt>
+            <dd className="font-mono text-foreground">{agent.defaultModel ?? defaultValue}</dd>
+            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.fields.maxSteps', 'Max steps')}</dt>
+            <dd className="tabular-nums text-foreground">{agent.loopMaxSteps != null ? String(agent.loopMaxSteps) : defaultValue}</dd>
+            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.config.runtimeKind', 'Runtime')}</dt>
+            <dd className="font-mono text-foreground">{agent.runtime}</dd>
+            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.config.resultKind', 'Result kind')}</dt>
+            <dd className="text-foreground">{agent.resultKind}</dd>
+            {/* The DECLARED type is an authoring fact and sits beside — never
+                instead of — the runtime result kind; the two may legitimately
+                disagree. */}
+            <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.config.agentType', 'Agent type')}</dt>
+            <dd className="text-foreground">
+              {agent.agentType
+                ? t(`agent_orchestrator.agents.list.agentType.${agent.agentType}`)
+                : t('agent_orchestrator.agents.list.agentType.undeclared', 'Undeclared')}
+            </dd>
+          </dl>
+      </ConfigRow>
+
+      <ConfigRow
+        title={t('agent_orchestrator.agentDetail.fields.allowedActions', 'Allowed actions')}
+        description={t('agent_orchestrator.agentDetail.config.describe.allowedActions', "Effects a proposal from this agent may carry.")}
+      >
+          {/* `null` = no narrowing declared (the whole catalogue); an EMPTY list =
+              everything declared fell outside the catalogue and was dropped. The
+              two must not read the same — one is permissive, the other forbids
+              every effect. */}
+          {agent.allowedActions == null ? (
+            <p className="text-sm text-muted-foreground">
+              {t('agent_orchestrator.agentDetail.allowedActions.catalogue')}
+            </p>
+          ) : agent.allowedActions.length === 0 ? (
+            <p className="text-sm text-status-warning-text">
+              {t('agent_orchestrator.agentDetail.allowedActions.none')}
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">
+                {t('agent_orchestrator.agentDetail.allowedActions.narrowed', undefined, {
+                  count: agent.allowedActions.length,
+                })}
+              </p>
+              <div className="flex flex-wrap gap-1">
+                {agent.allowedActions.map((action) => (
+                  <Tag key={action} variant="neutral">{action}</Tag>
+                ))}
+              </div>
+            </div>
+          )}
+      </ConfigRow>
+
+      {agent.integrityRules.length ? (
+        <ConfigRow
+          title={t('agent_orchestrator.agentDetail.integrity.title')}
+          description={t('agent_orchestrator.agentDetail.integrity.intro')}
+          count={agent.integrityRules.length}
+        >
+          <AgentIntegrityRulesSection agent={agent} bare />
+        </ConfigRow>
+      ) : null}
+      {agent.principal !== undefined ? (
+        <ConfigRow
+          title={t('agent_orchestrator.agentDetail.access.title')}
+          description={t('agent_orchestrator.agentDetail.config.describe.access', "The identity the agent acts as and what it may see.")}
+        >
+          <AgentAccessSection principal={agent.principal} agentId={agent.id} onPrincipalChange={onPrincipalChange} bare />
+        </ConfigRow>
+      ) : null}
+      <ConfigRow
+        title={t('agent_orchestrator.agentDetail.tokens.runtimeTitle', 'Token usage')}
+        description={t('agent_orchestrator.agentDetail.config.describe.tokens', "Average and recent token consumption per run.")}
+      >
+          {runtimeTokens ? (
+            <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.tokens.perRun', 'Per run (avg)')}</dt>
+              <dd className="tabular-nums text-foreground">
+                {formatNumber(runtimeTokens.inputAvg, locale)} {t('agent_orchestrator.agentDetail.tokens.in', 'in')} · {formatNumber(runtimeTokens.outputAvg, locale)} {t('agent_orchestrator.agentDetail.tokens.out', 'out')}
+              </dd>
+              <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.tokens.recentTotal', 'Recent {count} runs', { count: runtimeTokens.count })}</dt>
+              <dd className="tabular-nums text-foreground">
+                {formatNumber(runtimeTokens.inputTotal, locale)} {t('agent_orchestrator.agentDetail.tokens.in', 'in')} · {formatNumber(runtimeTokens.outputTotal, locale)} {t('agent_orchestrator.agentDetail.tokens.out', 'out')}
+              </dd>
+            </dl>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t('agent_orchestrator.agentDetail.tokens.none', 'No runs have reported token usage yet.')}</p>
+          )}
+      </ConfigRow>
+
+      {agent.subAgents.length ? (
+        <ConfigRow
+          title={t('agent_orchestrator.agentDetail.fields.subAgents')}
+          description={t('agent_orchestrator.agentDetail.config.describe.subAgents', "Agents this agent can delegate work to.")}
+        >
             <div className="flex flex-wrap gap-1">
               {agent.subAgents.map((subId) => (
                 <Button key={subId} asChild variant="outline" size="sm">
@@ -233,11 +251,43 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
                 </Button>
               ))}
             </div>
-          </section>
-        ) : null}
-
-        {agent.source === 'file' && agent.tokenUsage ? <TokenUsageCard agent={agent} /> : null}
-      </div>
+        </ConfigRow>
+      ) : null}
+      {agent.source === 'file' && agent.tokenUsage ? (
+        <div className="p-5">
+          <TokenUsageCard agent={agent} />
+        </div>
+      ) : null}
     </div>
+  )
+}
+
+function ConfigRow({
+  title,
+  description,
+  count,
+  actions,
+  children,
+}: {
+  title: string
+  description: string
+  count?: number
+  actions?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section className="grid gap-4 p-5 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] lg:gap-8" aria-label={title}>
+      <div className="space-y-1">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          {title}
+          {count ? <span className="rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">{count}</span> : null}
+        </h3>
+        <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>
+      </div>
+      <div className="min-w-0 space-y-3">
+        {actions ? <div className="flex justify-end">{actions}</div> : null}
+        {children}
+      </div>
+    </section>
   )
 }
