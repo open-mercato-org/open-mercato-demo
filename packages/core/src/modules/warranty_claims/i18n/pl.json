@@ -118,6 +118,7 @@
   "warranty_claims.detail.actions.cancel": "Anuluj reklamację",
   "warranty_claims.detail.actions.edit": "Edytuj",
   "warranty_claims.detail.actions.noTransitions": "Brak dostępnych akcji statusu.",
+  "warranty_claims.detail.actions.reopen": "Otwórz ponownie",
   "warranty_claims.detail.actions.submit": "Wyślij",
   "warranty_claims.detail.actions.transition": "Zmień status",
   "warranty_claims.detail.actions.transitionTo": "Przenieś do statusu {status}",

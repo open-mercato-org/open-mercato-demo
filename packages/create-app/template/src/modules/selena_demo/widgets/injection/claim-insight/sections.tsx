@@ -306,7 +306,7 @@ export function EvidencePanel({ insight }: { insight: ClaimInsightResponse }) {
           <span className="text-xs font-medium text-muted-foreground">{t('selena_demo.claimInsight.evidence.symptoms', 'Symptoms')}</span>
           <div className="flex flex-wrap gap-2">
             {evidence.symptoms.map((symptom) => (
-              <StatusBadge key={symptom} variant="neutral">{symptom}</StatusBadge>
+              <StatusBadge key={symptom} variant="neutral">{t(`selena_demo.symptoms.${symptom}`, humanizeCode(symptom))}</StatusBadge>
             ))}
           </div>
         </div>
@@ -476,4 +476,9 @@ export function ReplyPanel({
       {renderActions ? renderActions(edit, blocked) : null}
     </div>
   )
+}
+
+function humanizeCode(code: string): string {
+  const text = code.split(/[_.-]+/).filter(Boolean).join(' ')
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : code
 }

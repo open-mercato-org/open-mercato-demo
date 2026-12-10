@@ -118,6 +118,7 @@
   "warranty_claims.detail.actions.cancel": "Claim stornieren",
   "warranty_claims.detail.actions.edit": "Bearbeiten",
   "warranty_claims.detail.actions.noTransitions": "Keine Statusaktionen verfügbar.",
+  "warranty_claims.detail.actions.reopen": "Wieder öffnen",
   "warranty_claims.detail.actions.submit": "Einreichen",
   "warranty_claims.detail.actions.transition": "Status ändern",
   "warranty_claims.detail.actions.transitionTo": "Nach {status} verschieben",

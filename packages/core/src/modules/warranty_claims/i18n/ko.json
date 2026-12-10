@@ -118,6 +118,7 @@
   "warranty_claims.detail.actions.cancel": "클레임 취소",
   "warranty_claims.detail.actions.edit": "수정",
   "warranty_claims.detail.actions.noTransitions": "사용 가능한 상태 작업이 없습니다.",
+  "warranty_claims.detail.actions.reopen": "다시 열기",
   "warranty_claims.detail.actions.submit": "제출",
   "warranty_claims.detail.actions.transition": "상태 변경",
   "warranty_claims.detail.actions.transitionTo": "{status}(으)로 이동",

@@ -118,6 +118,7 @@
   "warranty_claims.detail.actions.cancel": "Cancelar reclamo",
   "warranty_claims.detail.actions.edit": "Editar",
   "warranty_claims.detail.actions.noTransitions": "No hay acciones de estado disponibles.",
+  "warranty_claims.detail.actions.reopen": "Reabrir",
   "warranty_claims.detail.actions.submit": "Enviar",
   "warranty_claims.detail.actions.transition": "Cambiar estado",
   "warranty_claims.detail.actions.transitionTo": "Mover a {status}",

@@ -118,6 +118,7 @@
   "warranty_claims.detail.actions.cancel": "Cancel claim",
   "warranty_claims.detail.actions.edit": "Edit",
   "warranty_claims.detail.actions.noTransitions": "No status actions available.",
+  "warranty_claims.detail.actions.reopen": "Reopen",
   "warranty_claims.detail.actions.submit": "Submit",
   "warranty_claims.detail.actions.transition": "Change status",
   "warranty_claims.detail.actions.transitionTo": "Move to {status}",
