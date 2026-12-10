@@ -38,13 +38,14 @@ export function DashboardKpiGroup({ testId, title, description, kpis, loading }:
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
         <p className="text-xs text-muted-foreground">{description}</p>
       </header>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-1 flex-col gap-3">
         {kpis.map((kpi) => {
           const Icon = kpi.icon
           const tone = TONE_CLASSES[kpi.tone]
           return (
             <KpiCard
               key={kpi.key}
+              className="flex-1"
               title={kpi.title}
               value={kpi.value}
               formatValue={kpi.formatValue}
