@@ -387,12 +387,12 @@ const REPLY_STATUS_VARIANT: Record<'pending' | 'approved' | 'rejected', StatusBa
   rejected: 'error',
 }
 
-export function ReplyPanel({ insight }: { insight: ClaimInsightResponse }) {
+export function ReplyPanel({ insight, sectionId, actions }: { insight: ClaimInsightResponse; sectionId?: string; actions?: React.ReactNode }) {
   const t = useT()
   if (!insight.reply) return null
   const language = insight.reply.language ? ` (${insight.reply.language.toUpperCase()})` : ''
   return (
-    <div className="flex flex-col gap-3" data-testid="selena-claim-reply">
+    <div id={sectionId} className="flex scroll-mt-20 flex-col gap-3" data-testid="selena-claim-reply">
       <SectionTitle
         aside={
           insight.replyStatus ? (
@@ -427,6 +427,7 @@ export function ReplyPanel({ insight }: { insight: ClaimInsightResponse }) {
           ))}
         </div>
       ) : null}
+      {actions}
     </div>
   )
 }

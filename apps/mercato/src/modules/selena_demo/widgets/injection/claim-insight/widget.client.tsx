@@ -1,10 +1,11 @@
 "use client"
 
 import * as React from 'react'
-import { Bot, ExternalLink } from 'lucide-react'
+import { ArrowDown, Bot, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
 import type { InjectionWidgetComponentProps } from '@open-mercato/shared/modules/widgets/injection'
 import { Card, CardContent, CardHeader } from '@open-mercato/ui/primitives/card'
 import { Button } from '@open-mercato/ui/primitives/button'
+import { IconButton } from '@open-mercato/ui/primitives/icon-button'
 import { Skeleton } from '@open-mercato/ui/primitives/skeleton'
 import { Spinner } from '@open-mercato/ui/primitives/spinner'
 import { ErrorMessage, LoadingMessage } from '@open-mercato/ui/backend/detail'
@@ -23,7 +24,7 @@ import { DecisionCard, EmailPanel, EvidencePanel, GatePanel, MilestoneStepper, R
 
 type TranslateFn = ReturnType<typeof useT>
 
-function ClaimHero({ insight }: { insight: ClaimInsightResponse }) {
+function ClaimHero({ insight, collapsed, onToggle }: { insight: ClaimInsightResponse; collapsed: boolean; onToggle: () => void }) {
   const t = useT()
   const facts = buildHeroFacts(insight)
   let headline: string
@@ -64,11 +65,26 @@ function ClaimHero({ insight }: { insight: ClaimInsightResponse }) {
           ) : null}
         </div>
       </div>
-      <Button asChild variant="outline" size="sm">
-        <a href={`/backend/selena-demo/claims/${insight.claimId}`} data-testid="selena-claim-audit-link">
-          {t('selena_demo.claimInsight.openAudit', 'Agent traces and audit')}
-        </a>
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button asChild variant="outline" size="sm">
+          <a href={`/backend/selena-demo/claims/${insight.claimId}`} data-testid="selena-claim-audit-link">
+            {t('selena_demo.claimInsight.openAudit', 'Agent traces and audit')}
+          </a>
+        </Button>
+        <IconButton
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onToggle}
+          aria-expanded={!collapsed}
+          aria-label={collapsed
+            ? t('selena_demo.claimInsight.expand', 'Expand AI claim handling')
+            : t('selena_demo.claimInsight.collapse', 'Collapse AI claim handling')}
+          data-testid="selena-claim-insight-toggle"
+        >
+          {collapsed ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
+        </IconButton>
+      </div>
     </div>
   )
 }
@@ -140,6 +156,16 @@ function agentsDescription(t: TranslateFn, agentId: string | null): React.ReactN
   )
 }
 
+const REPLY_SECTION_ID = 'selena-claim-reply-section'
+
+function isReplyApproval(insight: ClaimInsightResponse): boolean {
+  return insight.replyStatus === 'pending' && !!insight.replyProposalId
+}
+
+function scrollToReply() {
+  document.getElementById(REPLY_SECTION_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 function ClaimNextStep({ insight, retrying, onRetry }: { insight: ClaimInsightResponse; retrying: boolean; onRetry: () => void }) {
   const t = useT()
   const next = resolveNextStep(insight)
@@ -169,7 +195,8 @@ function ClaimNextStep({ insight, retrying, onRetry }: { insight: ClaimInsightRe
     )
   }
   const copy = NEXT_STEP_COPY[next.kind]
-  const decidedHere = !!insight.openTask || (insight.replyStatus === 'pending' && !!insight.replyProposalId)
+  const replyMode = isReplyApproval(insight)
+  const decidedHere = !!insight.openTask || replyMode
   const action = decidedHere ? undefined : NEXT_STEP_ACTION[next.kind]
   return (
     <NextStepCallout
@@ -178,7 +205,12 @@ function ClaimNextStep({ insight, retrying, onRetry }: { insight: ClaimInsightRe
       eyebrow={t(copy.eyebrow[0], copy.eyebrow[1])}
       description={t(copy.description[0], copy.description[1])}
       action={
-        action && next.href ? (
+        replyMode ? (
+          <Button type="button" size="sm" variant="outline" onClick={scrollToReply} data-testid="selena-claim-goto-reply">
+            {t('selena_demo.claimInsight.next.gotoReply', 'Review the reply draft')}
+            <ArrowDown className="ml-1 size-3.5" aria-hidden />
+          </Button>
+        ) : action && next.href ? (
           <Button asChild variant="outline" size="sm">
             <a href={next.href}>
               {t(action[0], action[1])}
@@ -215,6 +247,8 @@ const CLAIM_RETRY_CONTEXT_ID = 'selena_demo:claim-retry'
 
 const AGENT_POLL_INTERVAL_MS = 4000
 
+const COLLAPSED_STORAGE_KEY = 'selena_demo.claimInsight.collapsed'
+
 const ORGANIZATION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
 function readMismatchOrganizationId(status: number, body: unknown): string | null {
@@ -237,6 +271,27 @@ export default function ClaimInsightWidget({ context }: InjectionWidgetComponent
   const [switching, setSwitching] = React.useState(false)
   const [retrying, setRetrying] = React.useState(false)
   const { runMutation, retryLastMutation } = useGuardedMutation({ contextId: CLAIM_RETRY_CONTEXT_ID })
+  const [collapsed, setCollapsed] = React.useState(false)
+
+  React.useEffect(() => {
+    try {
+      setCollapsed(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) === '1')
+    } catch {
+      setCollapsed(false)
+    }
+  }, [])
+
+  const toggleCollapsed = React.useCallback(() => {
+    setCollapsed((current) => {
+      const next = !current
+      try {
+        window.localStorage.setItem(COLLAPSED_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        return next
+      }
+      return next
+    })
+  }, [])
 
   const load = React.useCallback(async () => {
     if (!claimId) return
@@ -308,11 +363,16 @@ export default function ClaimInsightWidget({ context }: InjectionWidgetComponent
   return (
     <Card className="mb-4" data-testid="selena-claim-insight">
       <CardHeader className="gap-4">
-        <ClaimHero insight={insight} />
-        <ClaimNextStep insight={insight} retrying={retrying} onRetry={() => { void retryFailedStep() }} />
-        <ClaimDecisionActions insight={insight} onDone={reload} />
-        {insight.workflow ? <MilestoneStepper insight={insight} /> : null}
+        <ClaimHero insight={insight} collapsed={collapsed} onToggle={toggleCollapsed} />
+        {collapsed ? null : (
+          <>
+            <ClaimNextStep insight={insight} retrying={retrying} onRetry={() => { void retryFailedStep() }} />
+            {isReplyApproval(insight) ? null : <ClaimDecisionActions insight={insight} onDone={reload} />}
+            {insight.workflow ? <MilestoneStepper insight={insight} /> : null}
+          </>
+        )}
       </CardHeader>
+      {collapsed ? null : (
       <CardContent className="flex flex-col gap-6">
         {insight.workflow ? (
           <>
@@ -323,9 +383,14 @@ export default function ClaimInsightWidget({ context }: InjectionWidgetComponent
             <EvidencePanel insight={insight} />
           </>
         ) : null}
-        <ReplyPanel insight={insight} />
+        <ReplyPanel
+          insight={insight}
+          sectionId={REPLY_SECTION_ID}
+          actions={isReplyApproval(insight) ? <ClaimDecisionActions insight={insight} onDone={reload} /> : undefined}
+        />
         <EmailPanel insight={insight} />
       </CardContent>
+      )}
     </Card>
   )
 }
