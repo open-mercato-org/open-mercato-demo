@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2, FileText, Inbox, TriangleAlert } from 'lucide-react'
 import { Button } from '@open-mercato/ui/primitives/button'
@@ -8,7 +9,8 @@ import { StatusBadge } from '@open-mercato/ui/primitives/status-badge'
 import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { DashCard, NoticeBanner } from './workspacePrimitives'
-import { runVolumeByDay, type AgentMetrics, type WorkspaceTab } from './workspaceShared'
+import { formatDurationMs, formatTimeShort, formatTokens } from '../../../../components/types'
+import { outcomeVariant, runVolumeByDay, titleCase, type AgentMetrics, type WorkspaceTab } from './workspaceShared'
 
 type EvalSection = 'assertions' | 'cases' | 'runs'
 
@@ -154,6 +156,42 @@ export function OverviewTab({ agentId, metrics, runs, active, onNavigate }: Over
             </div>
           )}
         </DashCard>
+        {metrics.recent.length > 0 ? (
+          <DashCard
+            title={t('agent_orchestrator.agentDetail.recent.title', 'Recent runs')}
+            actions={
+              <Button type="button" variant="ghost" size="2xs" onClick={() => onNavigate('activity')}>
+                {t('agent_orchestrator.agentDetail.recent.viewAll', 'View all')}
+              </Button>
+            }
+          >
+            <ul className="-mx-2 divide-y divide-border" data-testid="agent-recent-runs">
+              {metrics.recent.map((run) => (
+                <li key={run.id}>
+                  <Link
+                    href={`/backend/traces/${encodeURIComponent(run.id)}`}
+                    className="flex items-center gap-3 rounded-md px-2 py-2 text-sm transition-colors hover:bg-muted/50"
+                    aria-label={t('agent_orchestrator.agentDetail.recent.openTrace', 'Open run trace')}
+                  >
+                    <StatusBadge variant={outcomeVariant[run.outcome]} dot>
+                      {t(`agent_orchestrator.agentDetail.outcome.${run.outcome}`, titleCase(run.outcome))}
+                    </StatusBadge>
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{run.claim}</span>
+                    <span className="hidden w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground sm:block">
+                      {formatDurationMs(run.durationMs) ?? '—'}
+                    </span>
+                    <span className="hidden w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground sm:block">
+                      {formatTokens(run.tokens) ?? '—'}
+                    </span>
+                    <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                      {formatTimeShort(run.when) ?? ''}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </DashCard>
+        ) : null}
       </div>
 
       <DashCard

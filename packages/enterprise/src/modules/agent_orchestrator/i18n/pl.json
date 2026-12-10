@@ -152,6 +152,7 @@
   "agent_orchestrator.agentDetail.recent.outcome": "Wynik",
   "agent_orchestrator.agentDetail.recent.title": "Ostatnie uruchomienia",
   "agent_orchestrator.agentDetail.recent.tokens": "Tokeny",
+  "agent_orchestrator.agentDetail.recent.viewAll": "Pokaż wszystkie",
   "agent_orchestrator.agentDetail.recent.when": "Kiedy",
   "agent_orchestrator.agentDetail.runVolume.title": "Liczba uruchomień · ostatnie 14 dni",
   "agent_orchestrator.agentDetail.skillTools": "Narzędzia",

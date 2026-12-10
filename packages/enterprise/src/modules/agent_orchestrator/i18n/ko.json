@@ -152,6 +152,7 @@
   "agent_orchestrator.agentDetail.recent.outcome": "결과",
   "agent_orchestrator.agentDetail.recent.title": "최근 실행",
   "agent_orchestrator.agentDetail.recent.tokens": "토큰",
+  "agent_orchestrator.agentDetail.recent.viewAll": "모두 보기",
   "agent_orchestrator.agentDetail.recent.when": "When",
   "agent_orchestrator.agentDetail.runVolume.title": "실행량 · 최근 14일",
   "agent_orchestrator.agentDetail.skillTools": "도구",

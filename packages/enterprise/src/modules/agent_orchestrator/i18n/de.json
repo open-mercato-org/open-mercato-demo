@@ -152,6 +152,7 @@
   "agent_orchestrator.agentDetail.recent.outcome": "Ergebnis",
   "agent_orchestrator.agentDetail.recent.title": "Letzte Ausführungen",
   "agent_orchestrator.agentDetail.recent.tokens": "Token",
+  "agent_orchestrator.agentDetail.recent.viewAll": "Alle anzeigen",
   "agent_orchestrator.agentDetail.recent.when": "Wann",
   "agent_orchestrator.agentDetail.runVolume.title": "Laufvolumen · letzte 14 Tage",
   "agent_orchestrator.agentDetail.skillTools": "Werkzeuge",
