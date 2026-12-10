@@ -1922,6 +1922,7 @@
   "agent_orchestrator.traces.detail.runtimeLabel": "런타임",
   "agent_orchestrator.traces.detail.spans": "스팬",
   "agent_orchestrator.traces.detail.spansCount": "스팬 {count}개",
+  "agent_orchestrator.traces.detail.spansLabel": "스팬",
   "agent_orchestrator.traces.detail.started": "시작",
   "agent_orchestrator.traces.detail.timeline": "실행 타임라인",
   "agent_orchestrator.traces.detail.timelineCompressed": "짧은 단계가 보이도록 대기 시간을 압축했습니다 — {duration} 숨김.",

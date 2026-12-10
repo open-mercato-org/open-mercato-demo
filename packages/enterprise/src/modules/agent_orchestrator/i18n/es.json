@@ -1922,6 +1922,7 @@
   "agent_orchestrator.traces.detail.runtimeLabel": "Entorno de ejecución",
   "agent_orchestrator.traces.detail.spans": "Spans",
   "agent_orchestrator.traces.detail.spansCount": "{count} spans",
+  "agent_orchestrator.traces.detail.spansLabel": "Número de spans",
   "agent_orchestrator.traces.detail.started": "Inicio",
   "agent_orchestrator.traces.detail.timeline": "Línea de ejecución",
   "agent_orchestrator.traces.detail.timelineCompressed": "El tiempo de espera se comprime para que los pasos cortos sigan visibles: {duration} ocultos.",

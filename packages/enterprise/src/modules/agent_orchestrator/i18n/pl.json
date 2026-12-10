@@ -1922,6 +1922,7 @@
   "agent_orchestrator.traces.detail.runtimeLabel": "Środowisko uruchomieniowe",
   "agent_orchestrator.traces.detail.spans": "Spany",
   "agent_orchestrator.traces.detail.spansCount": "{count} spanów",
+  "agent_orchestrator.traces.detail.spansLabel": "Spany",
   "agent_orchestrator.traces.detail.started": "Start",
   "agent_orchestrator.traces.detail.timeline": "Oś czasu wykonania",
   "agent_orchestrator.traces.detail.timelineCompressed": "Czas oczekiwania jest skompresowany, aby krótkie kroki pozostały widoczne — ukryto {duration}.",

@@ -1922,6 +1922,7 @@
   "agent_orchestrator.traces.detail.runtimeLabel": "Runtime",
   "agent_orchestrator.traces.detail.spans": "Spans",
   "agent_orchestrator.traces.detail.spansCount": "{count} spans",
+  "agent_orchestrator.traces.detail.spansLabel": "Spans",
   "agent_orchestrator.traces.detail.started": "Started",
   "agent_orchestrator.traces.detail.timeline": "Execution timeline",
   "agent_orchestrator.traces.detail.timelineCompressed": "Waiting time is compressed to keep short steps visible — {duration} hidden.",

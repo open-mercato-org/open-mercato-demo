@@ -1922,6 +1922,7 @@
   "agent_orchestrator.traces.detail.runtimeLabel": "Laufzeit",
   "agent_orchestrator.traces.detail.spans": "Spans",
   "agent_orchestrator.traces.detail.spansCount": "{count} Spans",
+  "agent_orchestrator.traces.detail.spansLabel": "Span-Anzahl",
   "agent_orchestrator.traces.detail.started": "Start",
   "agent_orchestrator.traces.detail.timeline": "Ausführungs-Zeitachse",
   "agent_orchestrator.traces.detail.timelineCompressed": "Wartezeit ist gestaucht, damit kurze Schritte sichtbar bleiben — {duration} ausgeblendet.",

@@ -3,7 +3,8 @@
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
-import { Check, X, MinusCircle, ChevronRight, Target, Timer, Hash, Coins, Wrench, Play, Flag, Cpu, Plus, RotateCcw, Workflow, Inbox, ClipboardCheck, GitCompare } from 'lucide-react'
+import Link from 'next/link'
+import { Check, X, MinusCircle, ChevronRight, Timer, Hash, Coins, Wrench, Play, Flag, ListTree, Plus, RotateCcw, Workflow, Inbox, ClipboardCheck, GitCompare } from 'lucide-react'
 import { Page, PageBody } from '@open-mercato/ui/backend/Page'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { Popover, PopoverTrigger, PopoverContent } from '@open-mercato/ui/primitives/popover'
@@ -23,6 +24,7 @@ import {
   formatDurationMs,
   formatTokens,
   formatCostMinor,
+  formatNumber,
   type ContextBundleView,
   type ProposalView,
   type RunDetailView,
@@ -56,7 +58,7 @@ function parseTime(value: string | null): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function StatCell({
+function MetricItem({
   label,
   value,
   icon: Icon,
@@ -68,12 +70,10 @@ function StatCell({
   iconClassName?: string
 }) {
   return (
-    <div className="bg-card p-4">
-      <div className="flex items-center gap-1.5 text-muted-foreground">
-        <Icon className={`size-3.5 shrink-0 ${iconClassName ?? ''}`} />
-        <p className="text-xs font-medium uppercase tracking-wide">{label}</p>
-      </div>
-      <p className="mt-1 text-xl font-bold tabular-nums tracking-tight text-foreground">{value}</p>
+    <div className="flex items-center gap-1.5" data-testid="run-metric">
+      <Icon className={`size-3.5 shrink-0 text-muted-foreground ${iconClassName ?? ''}`} />
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-sm font-medium tabular-nums text-foreground">{value}</span>
     </div>
   )
 }
@@ -579,6 +579,7 @@ export default function AgentRunTracePage({ params }: { params?: { id?: string }
             const gated = run.humanConfirmedAt == null && run.resultKind === 'proposal'
             const runLabel = run.externalRunId ?? `RUN-${run.id.slice(0, 8)}`
             const subtitle = [
+              run.agentId,
               run.agentVersion ? `v${run.agentVersion}` : null,
               run.model,
               run.runtime,
@@ -592,9 +593,6 @@ export default function AgentRunTracePage({ params }: { params?: { id?: string }
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-mono font-medium text-brand-violet">{runLabel}</span>
-                      <span className="rounded-md border border-border bg-muted px-1.5 py-0.5 text-muted-foreground">
-                        {t('agent_orchestrator.traces.detail.spansCount', undefined, { count: detail.spans.length })}
-                      </span>
                       <StatusBadge variant={runStatusVariant(run.status)}>
                         {t(runStatusLabelKey(run.status))}
                       </StatusBadge>
@@ -621,7 +619,15 @@ export default function AgentRunTracePage({ params }: { params?: { id?: string }
 
                   <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h1 className="text-2xl font-bold tracking-tight text-foreground">{run.agentId}</h1>
+                      <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                        <Link
+                          href={`/backend/agents/${encodeURIComponent(run.agentId)}`}
+                          className="underline-offset-4 hover:underline"
+                          data-testid="run-agent-link"
+                        >
+                          {agentLabel}
+                        </Link>
+                      </h1>
                       {subtitle ? <p className="mt-0.5 font-mono text-sm text-muted-foreground">{subtitle}</p> : null}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -757,49 +763,48 @@ export default function AgentRunTracePage({ params }: { params?: { id?: string }
                   ) : null}
                   </div>
 
-                  {/* Run stats — same card, hairline-divided spec grid */}
-                  <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4">
-                    <StatCell
-                      icon={run.confidence != null ? confidenceFace(confidencePctOf(run.confidence)!).Icon : Target}
-                      iconClassName={run.confidence != null ? confidenceFace(confidencePctOf(run.confidence)!).color : undefined}
-                      label={t('agent_orchestrator.traces.detail.confidence')}
-                      value={formatConfidence(run.confidence) ?? '—'}
-                    />
-                    <StatCell
-                      icon={Timer}
-                      label={t('agent_orchestrator.traces.detail.duration')}
-                      value={formatDurationMs(run.latencyMs) ?? '—'}
-                    />
-                    {/* Tokens and cost are runtime-reported; the opencode runtime
-                        supplies neither, and a permanent '—' tile reads as a bug
-                        rather than as an absent metric. Timing tiles keep their
-                        dash — those are expected to fill in. */}
-                    {tokensLabel ? (
-                      <StatCell icon={Hash} label={t('agent_orchestrator.traces.detail.tokens')} value={tokensLabel} />
-                    ) : null}
-                    {costLabel ? (
-                      <StatCell icon={Coins} label={t('agent_orchestrator.traces.detail.cost')} value={costLabel} />
-                    ) : null}
-                    <StatCell
-                      icon={Wrench}
-                      label={t('agent_orchestrator.traces.detail.toolCalls')}
-                      value={String(detail.toolCalls.length)}
-                    />
-                    <StatCell
+                  {/* Run stats — one compact strip; tokens, cost and confidence
+                      appear only when the runtime reported them, so an absent
+                      metric never reads as a broken one. */}
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border bg-muted/30 px-5 py-3">
+                    <MetricItem
                       icon={Play}
                       label={t('agent_orchestrator.traces.detail.started')}
                       value={formatDateTime(run.createdAt, locale) ?? '—'}
                     />
-                    <StatCell
-                      icon={Flag}
-                      label={t('agent_orchestrator.traces.detail.finished')}
-                      value={formatDateTime(run.completedAt, locale) ?? '—'}
+                    <MetricItem
+                      icon={Timer}
+                      label={t('agent_orchestrator.traces.detail.duration')}
+                      value={formatDurationMs(run.latencyMs) ?? '—'}
                     />
-                    <StatCell
-                      icon={Cpu}
-                      label={t('agent_orchestrator.traces.detail.runtimeLabel')}
-                      value={run.runtime ?? '—'}
+                    {tokensLabel ? (
+                      <MetricItem
+                        icon={Hash}
+                        label={t('agent_orchestrator.traces.detail.tokens')}
+                        value={`${formatNumber(run.inputTokens ?? 0, locale) ?? '0'} ${t('agent_orchestrator.agentDetail.tokens.in', 'in')} · ${formatNumber(run.outputTokens ?? 0, locale) ?? '0'} ${t('agent_orchestrator.agentDetail.tokens.out', 'out')}`}
+                      />
+                    ) : null}
+                    {costLabel ? (
+                      <MetricItem icon={Coins} label={t('agent_orchestrator.traces.detail.cost')} value={costLabel} />
+                    ) : null}
+                    <MetricItem
+                      icon={Wrench}
+                      label={t('agent_orchestrator.traces.detail.toolCalls')}
+                      value={String(detail.toolCalls.length)}
                     />
+                    <MetricItem
+                      icon={ListTree}
+                      label={t('agent_orchestrator.traces.detail.spansLabel', 'Spans')}
+                      value={String(detail.spans.length)}
+                    />
+                    {run.confidence != null ? (
+                      <MetricItem
+                        icon={confidenceFace(confidencePctOf(run.confidence)!).Icon}
+                        iconClassName={confidenceFace(confidencePctOf(run.confidence)!).color}
+                        label={t('agent_orchestrator.traces.detail.confidence')}
+                        value={formatConfidence(run.confidence) ?? '—'}
+                      />
+                    ) : null}
                   </div>
                 </section>
 
