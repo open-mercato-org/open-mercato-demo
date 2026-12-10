@@ -22,6 +22,7 @@ import {
   mapAgent,
   mapAgentWindowMetrics,
   formatCostMinor,
+  formatDurationMs,
   formatNumber,
   type AgentView,
   type AgentRuntime,
@@ -56,6 +57,7 @@ type AgentRow = AgentView & {
   costPerRun: number | null
   costTotal: number
   currency: string | null
+  avgLatencyMs: number | null
   status: Health
 }
 
@@ -147,6 +149,7 @@ export default function AgentsRegistryPage() {
           costPerRun: metrics?.avgCostMinor ?? null,
           costTotal: metrics?.costMinorTotal ?? 0,
           currency: metrics?.currency ?? null,
+          avgLatencyMs: metrics?.avgLatencyMs ?? null,
           status,
         }
       })
@@ -176,6 +179,11 @@ export default function AgentsRegistryPage() {
             />
             <div className="min-w-0">
               <div className="truncate text-sm font-medium text-foreground">{agent.label || agent.id}</div>
+              {agent.description ? (
+                <div className="truncate text-xs text-muted-foreground" title={agent.description}>{agent.description}</div>
+              ) : (
+                <div className="truncate font-mono text-xs text-muted-foreground">{agent.id}</div>
+              )}
             </div>
           </div>
         )
@@ -239,6 +247,21 @@ export default function AgentsRegistryPage() {
       accessorKey: 'runs',
       header: t('agent_orchestrator.agents.list.col.runs', 'Runs'),
       cell: ({ row }) => <div className="text-right text-sm tabular-nums">{formatNumber(row.original.runs, locale) ?? '0'}</div>,
+    },
+    {
+      id: 'tools',
+      accessorFn: (row) => row.tools.length,
+      header: t('agent_orchestrator.agents.list.col.tools', 'Tools'),
+      cell: ({ row }) => <div className="text-right text-sm tabular-nums text-muted-foreground">{row.original.tools.length}</div>,
+    },
+    {
+      accessorKey: 'avgLatencyMs',
+      header: t('agent_orchestrator.agents.list.col.avgLatency', 'Avg duration'),
+      cell: ({ row }) => {
+        const value = formatDurationMs(row.original.avgLatencyMs)
+        if (!value) return <PendingChip label={t('agent_orchestrator.agents.list.pending.noData', 'No data')} />
+        return <span className="text-sm tabular-nums text-muted-foreground">{value}</span>
+      },
     },
     {
       accessorKey: 'evalPass',
