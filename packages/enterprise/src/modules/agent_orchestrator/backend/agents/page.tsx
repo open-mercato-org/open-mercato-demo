@@ -29,7 +29,7 @@ import {
 } from '../../components/types'
 import { Chip, TYPE_ICON, AGENT_TYPE_ICON, RUNTIME_ICON, AUTONOMY_ICON, agentAvatarIcon } from '../../components/agentChips'
 import { isAgentPreviewUiEnabled } from '../../lib/featureFlags'
-import { AGENT_TYPE_UNDECLARED, collectAgentTagOptions, filterAgentRows } from './agentListFilters'
+import { AGENT_TYPE_UNDECLARED, collectAgentTagOptions, filterAgentRows, orderByActivity } from './agentListFilters'
 import type { AgentType } from '../../data/validators'
 import { IllustratedEmptyState } from '../../components/IllustratedEmptyState'
 
@@ -153,7 +153,7 @@ export default function AgentsRegistryPage() {
           status,
         }
       })
-      setRows(built)
+      setRows(orderByActivity(built))
       setIsLoading(false)
     }
     load()
@@ -569,4 +569,3 @@ function StatCard({ icon: Icon, label, sub, children }: { icon: React.ComponentT
     </div>
   )
 }
-
