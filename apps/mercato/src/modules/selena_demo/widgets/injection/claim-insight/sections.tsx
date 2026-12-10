@@ -80,16 +80,21 @@ export function SectionTitle({ children, aside }: { children: React.ReactNode; a
   )
 }
 
+function stepShape(index: number, total: number): 'first' | 'middle' | 'last' {
+  if (index === 0) return 'first'
+  return index === total - 1 ? 'last' : 'middle'
+}
+
 export function MilestoneStepper({ insight }: { insight: ClaimInsightResponse }) {
   const t = useT()
   const states = milestoneStates(insight)
   return (
-    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" data-testid="selena-claim-milestones">
+    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" data-testid="selena-claim-milestones" data-selena-steps>
       {insight.milestones.map((milestone, index) => {
         const state = states[index] ?? 'pending'
         const tone = MILESTONE_TONE[state]
         return (
-          <li key={milestone.key} data-state={state} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${tone.box}`}>
+          <li key={milestone.key} data-state={state} data-selena-step={stepShape(index, insight.milestones.length)} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${tone.box}`}>
             <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-background">
               <MilestoneIcon state={state} className={`size-4 ${tone.icon}`} />
             </span>
