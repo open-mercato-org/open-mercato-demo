@@ -1,6 +1,6 @@
 import type { EntityManager } from '@mikro-orm/postgresql'
 import { findOneWithDecryption, findWithDecryption } from '@open-mercato/shared/lib/encryption/find'
-import { WarrantyClaim, WarrantyClaimLine } from '@open-mercato/core/modules/warranty_claims/data/entities'
+import { WarrantyClaim, WarrantyClaimEvent, WarrantyClaimLine } from '@open-mercato/core/modules/warranty_claims/data/entities'
 import {
   CustomerAddress,
   CustomerCompanyProfile,
@@ -75,7 +75,7 @@ export async function loadSelenaClaim(em: EntityManager, scope: SelenaDataScope,
     customerName: claim.customerName ?? null,
     contactEmail: claim.contactEmail ?? null,
     currencyCode: claim.currencyCode ?? null,
-    email: claim.notes ?? null,
+    email: (await loadIntakeEmail(em, scope, claim.id)) ?? claim.notes ?? null,
     receivedAt: claim.submittedAt ? claim.submittedAt.toISOString() : null,
     lines: lines.map((line) => ({
       sku: line.sku ?? null,
@@ -424,3 +424,34 @@ export const SELENA_STATUS_MAPPING = [
   { status: 'lab_test_required', omStatus: 'in_review', rejectionReasonCode: null, note: 'stays in_review; claim escalated for a lab test' },
   { status: 'need_more_info', omStatus: 'info_requested', rejectionReasonCode: null, note: 'in_review → info_requested' },
 ] as const
+
+export async function findAccessibleClaimOrganizationId(
+  em: EntityManager,
+  tenantId: string,
+  claimId: string,
+  allowedOrganizationIds: readonly string[] | null,
+): Promise<string | null> {
+  const row = await queryFirst<Record<string, unknown>>(
+    em,
+    'select organization_id::text as organization_id from warranty_claims where id = ? and tenant_id = ? and deleted_at is null',
+    [claimId, tenantId],
+  )
+  const organizationId = readStringColumn(row, 'organization_id')
+  if (!organizationId) return null
+  if (allowedOrganizationIds && !allowedOrganizationIds.includes(organizationId)) return null
+  return organizationId
+}
+
+const INTAKE_EMAIL_PREFIX = 'From: '
+
+async function loadIntakeEmail(em: EntityManager, scope: SelenaDataScope, claimId: string): Promise<string | null> {
+  const comments = await findWithDecryption(
+    em,
+    WarrantyClaimEvent,
+    { claim: claimId, tenantId: scope.tenantId, organizationId: scope.organizationId, kind: 'comment' },
+    { orderBy: { createdAt: 'asc' }, limit: 5 },
+    scope,
+  )
+  const intake = comments.find((event) => typeof event.body === 'string' && event.body.startsWith(INTAKE_EMAIL_PREFIX))
+  return intake?.body ?? null
+}

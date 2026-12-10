@@ -6,7 +6,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@open-mercato/ui/primi
 import { Badge, type BadgeVariant } from '@open-mercato/ui/primitives/badge'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { ErrorMessage, LoadingMessage } from '@open-mercato/ui/backend/detail'
-import { readApiResultOrThrow } from '@open-mercato/ui/backend/utils/apiCall'
+import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
+import { Alert, AlertDescription, AlertTitle } from '@open-mercato/ui/primitives/alert'
+import { flash } from '@open-mercato/ui/backend/FlashMessages'
+import { useGuardedMutation } from '@open-mercato/ui/backend/injection/useGuardedMutation'
 import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import type { ClaimInsightResponse, SelenaGateRoute } from '../../../data/validators'
@@ -135,7 +138,7 @@ function EvidencePanel({ insight }: { insight: ClaimInsightResponse }) {
                 </Button>
               ) : (
                 <Badge variant="muted" size="sm" title={source.ref}>
-                  {t(`selena_demo.claimInsight.sourceTypes.${source.type}`, source.type)}: {source.ref}
+                  {t(`selena_demo.claimInsight.sourceTypes.${source.type}`, source.type)}: {displaySourceRef(source.type, source.ref)}
                 </Badge>
               )}
             </li>
@@ -197,17 +200,49 @@ function ReplyPanel({ insight }: { insight: ClaimInsightResponse }) {
   )
 }
 
+function displaySourceRef(type: string, ref: string): string {
+  return type === 'weather_mock' ? ref.replace(/^[^:]*:\s*/, '') : ref
+}
+
+type OrganizationMismatchBody = { code?: string; organizationId?: string }
+
+const CLAIM_RETRY_CONTEXT_ID = 'selena_demo:claim-retry'
+
+const ORGANIZATION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
+
+function readMismatchOrganizationId(status: number, body: unknown): string | null {
+  if (status !== 409 || !body || typeof body !== 'object') return null
+  const record = body as OrganizationMismatchBody
+  if (record.code !== 'organization_mismatch' || typeof record.organizationId !== 'string') return null
+  return /^[0-9a-f-]{36}$/i.test(record.organizationId) ? record.organizationId : null
+}
+
+function switchToOrganization(organizationId: string) {
+  document.cookie = `om_selected_org=${encodeURIComponent(organizationId)}; path=/; max-age=${ORGANIZATION_COOKIE_MAX_AGE_SECONDS}; samesite=lax`
+  window.location.reload()
+}
+
 export default function ClaimInsightWidget({ context }: InjectionWidgetComponentProps<{ path?: string }>) {
   const t = useT()
   const claimId = readClaimIdFromPath(context?.path)
   const [insight, setInsight] = React.useState<ClaimInsightResponse | null>(null)
   const [error, setError] = React.useState<string | null>(null)
+  const [switching, setSwitching] = React.useState(false)
+  const [retrying, setRetrying] = React.useState(false)
+  const { runMutation, retryLastMutation } = useGuardedMutation({ contextId: CLAIM_RETRY_CONTEXT_ID })
 
   const load = React.useCallback(async () => {
     if (!claimId) return
     try {
-      const result = await readApiResultOrThrow<ClaimInsightResponse>(`/api/selena_demo/claims/${claimId}/insight`)
-      setInsight(result)
+      const response = await apiCall<ClaimInsightResponse | OrganizationMismatchBody>(`/api/selena_demo/claims/${claimId}/insight`)
+      const mismatchOrganizationId = readMismatchOrganizationId(response.status, response.result)
+      if (mismatchOrganizationId) {
+        setSwitching(true)
+        switchToOrganization(mismatchOrganizationId)
+        return
+      }
+      if (!response.ok || !response.result) throw new Error('[internal] claim insight request failed')
+      setInsight(response.result as ClaimInsightResponse)
       setError(null)
     } catch {
       setError(t('selena_demo.claimInsight.loadError', 'Could not load the claim insight.'))
@@ -223,11 +258,35 @@ export default function ClaimInsightWidget({ context }: InjectionWidgetComponent
     if (claimId) void load()
   }, [claimId, load])
 
+  const retryFailedStep = React.useCallback(async () => {
+    if (!claimId) return
+    setRetrying(true)
+    const payload = { claimId }
+    try {
+      await runMutation({
+        operation: async () => {
+          const response = await apiCall<{ retried: number }>(`/api/selena_demo/claims/${claimId}/retry`, { method: 'POST' })
+          if (!response.ok) throw new Error('[internal] claim retry request failed')
+          return response.result
+        },
+        context: { formId: CLAIM_RETRY_CONTEXT_ID, resourceKind: 'selena_demo.claim_workflow', retryLastMutation },
+        mutationPayload: payload,
+      })
+      flash(t('selena_demo.claimInsight.retry.done', 'The failed step was restarted.'), 'success')
+      await load()
+    } catch {
+      flash(t('selena_demo.claimInsight.retry.error', 'Could not restart the failed step.'), 'error')
+    } finally {
+      setRetrying(false)
+    }
+  }, [claimId, load, retryLastMutation, runMutation, t])
+
   useAppEvent('workflows.instance.*', reload, [reload])
   useAppEvent('agent_orchestrator.*', reload, [reload])
   useAppEvent('warranty_claims.claim.*', reload, [reload])
 
   if (!claimId) return null
+  if (switching) return <LoadingMessage label={t('selena_demo.claimInsight.switchingOrganization', 'This claim belongs to another company. Switching to it…')} />
   if (error) return <ErrorMessage label={error} />
   if (!insight) return <LoadingMessage label={t('selena_demo.claimInsight.loading', 'Loading claim insight…')} />
   if (!insight.workflow && !insight.email) return null
@@ -244,6 +303,20 @@ export default function ClaimInsightWidget({ context }: InjectionWidgetComponent
           </Button>
         </div>
         <MilestoneBar insight={insight} />
+        {insight.workflow?.status === 'FAILED' ? (
+          <Alert
+            status="error"
+            data-testid="selena-claim-step-failed"
+            action={
+              <Button type="button" variant="outline" size="sm" disabled={retrying} onClick={() => { void retryFailedStep() }}>
+                {retrying ? t('selena_demo.claimInsight.retry.running', 'Restarting…') : t('selena_demo.claimInsight.retry.action', 'Retry')}
+              </Button>
+            }
+          >
+            <AlertTitle>{t('selena_demo.claimInsight.retry.title', 'A processing step failed')}</AlertTitle>
+            <AlertDescription>{t('selena_demo.claimInsight.retry.description', 'Usually the AI provider could not be reached. Retry runs the failed step again.')}</AlertDescription>
+          </Alert>
+        ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <div className="grid gap-6 lg:grid-cols-2">

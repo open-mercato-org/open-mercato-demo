@@ -77,6 +77,10 @@ export function resolveInboundMessage(input: SelenaInboundEmailInput): InboundMe
   }
 }
 
+export function buildClaimHeadline(message: InboundMessage): string {
+  return message.subject.trim().slice(0, 300)
+}
+
 export function buildClaimNotes(message: InboundMessage): string {
   const header = [
     `From: ${message.fromName ? `${message.fromName} <${message.fromEmail}>` : message.fromEmail}`,
@@ -239,7 +243,7 @@ export async function receiveSelenaInboundEmail(params: {
       orderId,
       reasonCode: 'warranty-defect',
       currencyCode: SELENA_DEMO_CURRENCY,
-      notes: buildClaimNotes(message),
+      notes: buildClaimHeadline(message),
       ...(lines.length > 0 ? { lines } : {}),
     })
     claimId = created.claimId
@@ -251,6 +255,7 @@ export async function receiveSelenaInboundEmail(params: {
     throw error
   }
 
+  await runSelenaCommand(container, scope, 'warranty_claims.claim.comment', { claimId, body: buildClaimNotes(message), visibility: 'internal' })
   await attachPlaceholders(em, container, scope, claimId, message.attachments)
   await runSelenaCommand(container, scope, 'warranty_claims.claim.submit', { id: claimId, tenantId, organizationId })
 

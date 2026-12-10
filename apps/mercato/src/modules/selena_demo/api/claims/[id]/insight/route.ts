@@ -7,6 +7,7 @@ import { createLogger } from '@open-mercato/shared/lib/logger'
 import { reportError } from '@open-mercato/telemetry'
 import { claimInsightResponseSchema } from '../../../../data/validators'
 import { loadClaimInsight } from '../../../../lib/claimInsight'
+import { findAccessibleClaimOrganizationId } from '../../../../lib/claimData'
 import { resolveSelenaRouteContext } from '../../../../lib/routeContext'
 
 const logger = createLogger('selena_demo').child({ component: 'claim-insight' })
@@ -37,6 +38,22 @@ export async function GET(req: Request, ctx: RouteContext) {
       claimId.data,
     )
     if (!insight) {
+      const claimOrganizationId = await findAccessibleClaimOrganizationId(
+        context.em.fork(),
+        context.tenantId,
+        claimId.data,
+        context.allowedOrganizationIds,
+      )
+      if (claimOrganizationId && claimOrganizationId !== context.selectedOrganizationId) {
+        return NextResponse.json(
+          {
+            error: translate('selena_demo.errors.claimInOtherOrganization', 'This claim belongs to another company. Switching to it…'),
+            code: 'organization_mismatch',
+            organizationId: claimOrganizationId,
+          },
+          { status: 409 },
+        )
+      }
       return NextResponse.json({ error: translate('selena_demo.errors.claimNotFound', 'Claim not found') }, { status: 404 })
     }
     return NextResponse.json(insight)
@@ -48,6 +65,7 @@ export async function GET(req: Request, ctx: RouteContext) {
 }
 
 const errorSchema = z.object({ error: z.string() })
+const organizationMismatchSchema = z.object({ error: z.string(), code: z.literal('organization_mismatch'), organizationId: z.string().uuid() })
 
 export const openApi: OpenApiRouteDoc = {
   tag: 'Selena Demo',
@@ -60,6 +78,7 @@ export const openApi: OpenApiRouteDoc = {
         { status: 400, description: 'Invalid claim id or missing organization', schema: errorSchema },
         { status: 401, description: 'Unauthorized', schema: errorSchema },
         { status: 404, description: 'Claim not found', schema: errorSchema },
+        { status: 409, description: 'Claim belongs to another accessible organization', schema: organizationMismatchSchema },
       ],
     },
   },

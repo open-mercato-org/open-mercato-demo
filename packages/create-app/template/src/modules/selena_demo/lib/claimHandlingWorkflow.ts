@@ -1,5 +1,5 @@
 import type { WorkflowDefinitionData } from '@open-mercato/core/modules/workflows/data/entities'
-import { SELENA_ROLE_QUALITY_MANAGER, SELENA_ROLE_TECHNICAL_ADVISOR } from './constants'
+import { SELENA_CLAIM_TASK_ENTITY_TYPE, SELENA_ROLE_QUALITY_MANAGER, SELENA_ROLE_TECHNICAL_ADVISOR } from './constants'
 import {
   SELENA_COMMUNICATOR_AGENT_ID,
   SELENA_DECIDER_AGENT_ID,
@@ -94,6 +94,10 @@ function closureCheckActivity() {
   return updateEntity('closure_check', 'closureCheck', 'selena_demo.claim.closure_check', { claimId: '{{context.claimId}}' })
 }
 
+export const CLAIM_TASK_BINDINGS = [
+  { entityType: SELENA_CLAIM_TASK_ENTITY_TYPE, idPath: '{{context.claimId}}', label: { en: 'Warranty claim', pl: 'Reklamacja' } },
+]
+
 export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
   return {
     contextSchema: {
@@ -147,14 +151,14 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
         stepName: 'Technical advisor approval',
         stepType: 'USER_TASK',
         milestone: 'decision',
-        userTaskConfig: { assignedToRoles: [SELENA_ROLE_TECHNICAL_ADVISOR], formSchema: REVIEW_FORM },
+        userTaskConfig: { assignedToRoles: [SELENA_ROLE_TECHNICAL_ADVISOR], formSchema: REVIEW_FORM, entityBindings: CLAIM_TASK_BINDINGS },
       },
       {
         stepId: 'qm_review',
         stepName: 'Quality manager approval',
         stepType: 'USER_TASK',
         milestone: 'decision',
-        userTaskConfig: { assignedToRoles: [SELENA_ROLE_QUALITY_MANAGER], formSchema: REVIEW_FORM },
+        userTaskConfig: { assignedToRoles: [SELENA_ROLE_QUALITY_MANAGER], formSchema: REVIEW_FORM, entityBindings: CLAIM_TASK_BINDINGS },
       },
       {
         stepId: 'manual_review',
@@ -164,6 +168,7 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
         userTaskConfig: {
           assignedToRoles: [SELENA_ROLE_TECHNICAL_ADVISOR, SELENA_ROLE_QUALITY_MANAGER],
           formSchema: MANUAL_REVIEW_FORM,
+          entityBindings: CLAIM_TASK_BINDINGS,
         },
       },
       {
@@ -227,7 +232,7 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
         stepId: 'remedy_qm_review',
         stepName: 'Quality manager approval of the remedy',
         stepType: 'USER_TASK',
-        userTaskConfig: { assignedToRoles: [SELENA_ROLE_QUALITY_MANAGER], formSchema: REMEDY_REVIEW_FORM },
+        userTaskConfig: { assignedToRoles: [SELENA_ROLE_QUALITY_MANAGER], formSchema: REMEDY_REVIEW_FORM, entityBindings: CLAIM_TASK_BINDINGS },
       },
       {
         stepId: 'execute_remedies',

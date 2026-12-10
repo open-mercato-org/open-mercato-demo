@@ -65,6 +65,24 @@ Spec: `.ai/specs/enterprise/2026-12-09-selena-claim-demo-agent-orchestrator.md`.
 - **History.** The 15 `HIST-xx` claims are created via commands, then backdated with SQL. `claim.transition` never emits `claim.submitted`, so no AI process starts. Resolving a claim needs line dispositions, so `resolved`/`closed` are set in SQL.
 - **AI provider flakiness.** OpenAI connect timeouts can fail an agent step after its retries. Separately, a model output once contained `\u0000`, which jsonb cannot store. The engine then left the run parked at `actions` with "resume failed". Use `retry` (all FAILED runs) or `retry <workflowInstanceId>` (one run parked on an agent step) to replay the step.
 
+## Browser check (2026-12-10)
+
+Fixed:
+- Claims live in three organizations, but the admin's session starts in Selena Polska. Opening a claim from another org showed "Claim not found" (core claim detail and the insight API both need the claim's own org). The insight API now answers 409 `organization_mismatch` with the claim's org when the user may access it, and the widget switches the organization (same cookie the switcher writes) and reloads.
+- The core claim page uses `notes` as its heading, so the whole e-mail rendered as a giant title. `notes` now holds the e-mail subject; the full e-mail is stored as the first internal claim comment (`From: …`) and `get_claim` reads it from there (falls back to `notes`).
+- A failed agent step (OpenAI connect timeout) left the panel on "Analysis" with no signal. The panel now shows an error banner with **Retry** (`POST /api/selena_demo/claims/<id>/retry`, feature `selena_demo.claims.process`, reuses the CLI retry).
+- Review tasks now carry `entityBindings` to the claim, so the task page shows "About what: Warranty claim → Open record" (registered through `registerTaskEntityAclRequirements` / `registerTaskEntityLinkBuilders` in `workflows.ts`, view requires `warranty_claims.claim.view`).
+- The weather source chip no longer repeats "weather (mock)".
+- New CLI `inspect <fixture>` prints what the agents' `get_claim` tool returns.
+
+Known, not fixed here:
+- **Dev workers do not hot-reload.** After any code change restart `yarn dev`, otherwise agents run old tool code (this produced a false "need more information" during the check).
+- **Agent Orchestrator scopes 39 API routes to the user's home organization (`auth.orgId`)**, not the organization switcher. All demo users live in Selena Polska, so Caseload approve/reject of Iberia (PT-1, PT-2) and Romania (RO-1) proposals returns 409 "Record changed", and their run traces return 404. Polska proposals work. The CLI `approve` works for all orgs.
+- Caseload's "Proposed decision" shows only the claim id, not the drafted reply; the claim panel shows the reply.
+- The stock `sales.order-approval` code workflow starts on every seeded order and leaves 4 unassigned "Pending Approval" tasks (visible only to the admin's unfiltered Work Inbox, not to the advisor or QM) plus `UPDATE_ENTITY … not enabled` log noise. A disabled DB definition would shadow it only per organization, and the definition key is unique per tenant, so it cannot be silenced for all three orgs from the demo.
+- Reassigning a task from the task page asks for a raw user id; the demo path is to sign in as the advisor or QM user.
+- OpenAI connections from this machine fail intermittently (about 1 in 5 plain HTTPS requests hung for 15 s during the check); use **Retry** in the claim panel.
+
 ## Rehearsal checklist (dress run 2026-12-10, gpt via OpenAI, local queue workers)
 
 | Step | Action | Observed |
@@ -87,6 +105,7 @@ Spec: `.ai/specs/enterprise/2026-12-09-selena-claim-demo-agent-orchestrator.md`.
 yarn mercato selena_demo seed      # idempotent
 yarn mercato selena_demo status    # counts, workflow command enablement, AI provider
 yarn mercato selena_demo inject PT-1
+yarn mercato selena_demo inspect PT-1   # what the agents' get_claim tool sees
 yarn mercato selena_demo approve PT-1   # completes the pending review task / communicator proposal (--reject to reject)
 yarn mercato selena_demo settings autoExecute=true   # show or change demo settings
 yarn mercato selena_demo alerts    # lot quality alerts

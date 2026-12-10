@@ -51,6 +51,7 @@ export const SELENA_PRIMARY_ORG_KEY: SelenaOrgKey = 'pl'
 export const SELENA_ROLE_TECHNICAL_ADVISOR = 'technical_advisor'
 
 export const SELENA_ROLE_QUALITY_MANAGER = 'quality_manager'
+export const SELENA_CLAIM_TASK_ENTITY_TYPE = 'warranty_claims:warranty_claim'
 
 export const SELENA_ROLE_NAMES = ['admin', 'employee', SELENA_ROLE_TECHNICAL_ADVISOR, SELENA_ROLE_QUALITY_MANAGER] as const
 

@@ -12,6 +12,8 @@ import { seedSelenaHistory } from './lib/seedHistory'
 import { resetSelenaTenantData } from './lib/reset'
 import { collectSelenaStatus } from './lib/status'
 import { receiveSelenaInboundEmail } from './lib/inbound'
+import { loadSelenaClaim } from './lib/claimData'
+import { queryFirst, readStringColumn } from './lib/db'
 import { approveSelenaClaimStep, approveSelenaLotAlert } from './lib/approve'
 import { listLotAlerts } from './lib/lotAlerts'
 import { retryFailedSelenaWorkflows } from './lib/retry'
@@ -133,6 +135,36 @@ const inject: ModuleCli = {
   },
 }
 
+const inspect: ModuleCli = {
+  command: 'inspect',
+  help: `Print what the agents' get_claim tool returns for a fixture claim: yarn mercato selena_demo inspect <${SELENA_FIXTURE_IDS.join('|')}>`,
+  async run(argv) {
+    const parsed = selenaFixtureIdSchema.safeParse(argv[0])
+    if (!parsed.success) {
+      console.error(`[selena_demo] Usage: yarn mercato selena_demo inspect <${SELENA_FIXTURE_IDS.join('|')}>`)
+      process.exitCode = 2
+      return
+    }
+    const container = await createRequestContainer()
+    const em = container.resolve<EntityManager>('em')
+    const tenantId = await requireTenantId(em)
+    if (!tenantId) return
+    const row = await queryFirst<Record<string, unknown>>(
+      em,
+      'select id, organization_id from warranty_claims where tenant_id = ? and external_ref = ? and deleted_at is null order by created_at desc limit 1',
+      [tenantId, parsed.data],
+    )
+    const claimId = readStringColumn(row, 'id')
+    const organizationId = readStringColumn(row, 'organization_id')
+    if (!claimId || !organizationId) {
+      log(`${parsed.data}: no claim yet`)
+      return
+    }
+    const claim = await loadSelenaClaim(em.fork(), { tenantId, organizationId }, claimId)
+    console.log(JSON.stringify(claim, null, 2))
+  },
+}
+
 const approve: ModuleCli = {
   command: 'approve',
   help: `Complete the pending review task or communicator proposal of a fixture claim as the demo role user: yarn mercato selena_demo approve <${SELENA_FIXTURE_IDS.join('|')}> [--reject]`,
@@ -243,4 +275,4 @@ const retry: ModuleCli = {
   },
 }
 
-export default [seed, reset, status, inject, approve, settings, alerts, approveAlert, retry]
+export default [seed, reset, status, inject, inspect, approve, settings, alerts, approveAlert, retry]
