@@ -983,7 +983,7 @@ export default function WarrantyClaimsPage() {
       {
         accessorKey: 'claimNumber',
         header: t('warranty_claims.list.column.claimNumber'),
-        meta: { alwaysVisible: true, maxWidth: '140px' },
+        meta: { alwaysVisible: true, maxWidth: '200px' },
         cell: ({ row }) => (
           <div className="flex items-center gap-2">
             <Link href={`/backend/warranty_claims/${row.original.id}`} className="font-medium hover:underline">
@@ -1018,25 +1018,25 @@ export default function WarrantyClaimsPage() {
       {
         accessorKey: 'status',
         header: t('warranty_claims.list.column.status'),
-        meta: { maxWidth: '116px' },
+        meta: { maxWidth: '180px' },
         cell: ({ row }) => <ClaimStatusBadge status={row.original.status} />,
       },
       {
         accessorKey: 'priority',
         header: t('warranty_claims.list.column.priority'),
-        meta: { maxWidth: '92px' },
+        meta: { maxWidth: '140px' },
         cell: ({ row }) => <ClaimPriorityBadge priority={row.original.priority} />,
       },
       {
         accessorKey: 'customerName',
         header: t('warranty_claims.list.column.customer'),
-        meta: { truncate: true, maxWidth: '160px' },
+        meta: { truncate: true, maxWidth: '240px' },
         cell: ({ row }) => row.original.customerName ? <span>{row.original.customerName}</span> : noValue,
       },
       {
         accessorKey: 'orderId',
         header: t('warranty_claims.list.column.order'),
-        meta: { truncate: true, maxWidth: '110px' },
+        meta: { truncate: true, maxWidth: '180px' },
         cell: ({ row }) => {
           const orderId = row.original.orderId
           if (!orderId) return noValue
@@ -1051,7 +1051,7 @@ export default function WarrantyClaimsPage() {
       {
         accessorKey: 'slaDueAt',
         header: t('warranty_claims.list.column.slaDueAt'),
-        meta: { maxWidth: '136px' },
+        meta: { maxWidth: '180px' },
         cell: ({ row }) => (
           <ClaimSlaIndicator
             slaDueAt={row.original.slaDueAt}
@@ -1065,7 +1065,7 @@ export default function WarrantyClaimsPage() {
       {
         accessorKey: 'assigneeUserId',
         header: t('warranty_claims.list.column.assignee'),
-        meta: { truncate: true, maxWidth: '120px' },
+        meta: { truncate: true, maxWidth: '200px' },
         cell: ({ row }) => {
           const assigneeUserId = row.original.assigneeUserId
           if (!assigneeUserId) return noValue
@@ -1076,7 +1076,7 @@ export default function WarrantyClaimsPage() {
       {
         accessorKey: 'updatedAt',
         header: t('warranty_claims.list.column.updatedAt'),
-        meta: { maxWidth: '96px' },
+        meta: { maxWidth: '180px' },
         cell: ({ row }) => (
           <span className="text-sm text-muted-foreground" title={formatDateTime(row.original.updatedAt) ?? undefined}>
             {formatRelativeTime(row.original.updatedAt, { locale }) ?? t('warranty_claims.common.noValue')}
@@ -1165,16 +1165,6 @@ export default function WarrantyClaimsPage() {
               initialState: {
                 initialSettings: {
                   columnVisibility: { claimType: false, channel: false },
-                  columnSizing: {
-                    claimNumber: 136,
-                    status: 112,
-                    priority: 104,
-                    customerName: 144,
-                    orderId: 96,
-                    slaDueAt: 136,
-                    assigneeUserId: 144,
-                    updatedAt: 128,
-                  },
                 },
               },
             }}
