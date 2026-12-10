@@ -77,6 +77,7 @@ const crud = makeCrudRoute<never, never, z.infer<typeof processExecutionListQuer
       'milestones_reached',
       'agent_ids',
       'cost_minor',
+      'cost_micros',
       'currency',
       'run_count',
       'pending_proposal_count',

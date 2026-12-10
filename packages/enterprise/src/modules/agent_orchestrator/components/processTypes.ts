@@ -52,6 +52,8 @@ export type ProcessProjection = {
   currentStage: string | null
   agentIds: string[]
   costMinor: number | null
+  /** Sub-cent precise cost (micros); null on legacy rows — fall back to `costMinor`. */
+  costMicros?: number | null
   currency: string | null
   runCount: number
   pendingProposalCount: number
@@ -101,6 +103,7 @@ export type ProcessListRow = {
   agentIds: string[]
   /** Nullable by honesty (data-honesty spec §3.7): unknown renders `—`, never a fake 0/epoch. */
   costMinor: number | null
+  costMicros?: number | null
   currency: string | null
   openedAt: string | null
   subjectValueMinor: number | null
@@ -579,6 +582,7 @@ export function mapProcessProjection(item: Record<string, unknown>): ProcessProj
       ? agentIdsRaw.filter((id): id is string => typeof id === 'string')
       : [],
     costMinor: num(item.cost_minor ?? item.costMinor),
+    costMicros: num(item.cost_micros ?? item.costMicros),
     currency: str(item.currency),
     runCount: num(item.run_count ?? item.runCount) ?? 0,
     pendingProposalCount: num(item.pending_proposal_count ?? item.pendingProposalCount) ?? 0,
@@ -605,6 +609,7 @@ export function mapProcessListRow(item: Record<string, unknown>): ProcessListRow
     // Nulls stay nulls (data-honesty spec §3.7) — a 0-cost or epoch-1970 age
     // ("20000d") is a polite lie; cells render `—` instead.
     costMinor: projection.costMinor,
+    costMicros: projection.costMicros ?? null,
     currency: projection.currency,
     openedAt: projection.openedAt,
     subjectValueMinor: projection.subjectValueMinor,

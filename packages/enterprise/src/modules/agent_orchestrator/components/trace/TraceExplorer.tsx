@@ -11,7 +11,7 @@ import { JsonDisplay } from '@open-mercato/ui/backend/JsonDisplay'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { useLocale, useT } from '@open-mercato/shared/lib/i18n/context'
 import {
-  formatCostMinor,
+  formatCost,
   formatDurationMs,
   formatNumber,
   type RunView,
@@ -208,7 +208,7 @@ function RunDetails({ run, agentLabel }: { run: RunView; agentLabel: string }) {
           items={[
             { label: t('agent_orchestrator.traces.explorer.inputTokens', 'Input tokens'), value: tokensIn },
             { label: t('agent_orchestrator.traces.explorer.outputTokens', 'Output tokens'), value: tokensOut },
-            { label: t('agent_orchestrator.traces.explorer.cost', 'Cost (est.)'), value: formatCostMinor(run.costMinor, run.currency) },
+            { label: t('agent_orchestrator.traces.explorer.cost', 'Cost (est.)'), value: formatCost(run.costMicros, run.costMinor, run.currency, locale) },
           ]}
         />
         {!tokensIn && !tokensOut ? (

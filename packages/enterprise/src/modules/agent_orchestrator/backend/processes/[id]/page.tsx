@@ -24,7 +24,7 @@ import { shortCaseId } from '../../../components/subjectRef'
 import { isAgentPreviewUiEnabled } from '../../../lib/featureFlags'
 import {
   formatConfidence,
-  formatCostMinor,
+  formatCost,
   formatDurationMs,
   formatNumber,
   formatTimeShort,
@@ -206,7 +206,7 @@ function buildSteps(
         detail: {
           confidence: formatConfidence(runConfidenceOf(run)),
           latency: formatDurationMs(run.latencyMs),
-          cost: formatCostMinor(run.costMinor, run.currency),
+          cost: formatCost(run.costMicros, run.costMinor, run.currency),
           sections: [],
           payload: parseRunOutput(run.output) ?? null,
         },
@@ -231,7 +231,7 @@ function buildSteps(
       detail: {
         confidence: formatConfidence(proposal.confidence ?? run?.confidence ?? null),
         latency: formatDurationMs(run?.latencyMs ?? null),
-        cost: formatCostMinor(run?.costMinor ?? null, run?.currency ?? null),
+        cost: formatCost(run?.costMicros, run?.costMinor, run?.currency),
         sections: [],
         payload: proposal.payload,
       },

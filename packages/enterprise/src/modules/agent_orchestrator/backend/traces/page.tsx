@@ -23,7 +23,7 @@ import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { cn } from '@open-mercato/shared/lib/utils'
 import { useT, useLocale } from '@open-mercato/shared/lib/i18n/context'
 import { useCoalescedReload } from '../../components/useCoalescedReload'
-import { mapRun, mapOverviewMetrics, mapAgent, formatCostMinor, formatDateTime, formatNumber, formatDurationMs, formatRelativeAge, type RunView, type TracesKpiView } from '../../components/types'
+import { mapRun, mapOverviewMetrics, mapAgent, formatCost, formatDateTime, formatNumber, formatDurationMs, formatRelativeAge, type RunView, type TracesKpiView } from '../../components/types'
 import { runStatusLabelKey } from '../../components/cockpitStatus'
 import {
   TRACES_DEFAULT_SORT,
@@ -357,7 +357,7 @@ export default function AgentTracesPage() {
       accessorKey: 'costMinor',
       header: t('agent_orchestrator.traces.col.cost', 'Cost'),
       cell: ({ row }) => {
-        const value = formatCostMinor(row.original.costMinor, row.original.currency)
+        const value = formatCost(row.original.costMicros, row.original.costMinor, row.original.currency, locale)
         return value
           ? <span className="text-sm tabular-nums text-muted-foreground">{value}</span>
           : <span className="text-sm text-muted-foreground">—</span>

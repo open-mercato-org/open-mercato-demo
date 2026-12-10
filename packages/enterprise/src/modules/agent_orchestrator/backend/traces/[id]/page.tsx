@@ -23,7 +23,7 @@ import {
   formatDateTime,
   formatDurationMs,
   formatTokens,
-  formatCostMinor,
+  formatCost,
   formatNumber,
   type ContextBundleView,
   type ProposalView,
@@ -575,7 +575,7 @@ export default function AgentRunTracePage({ params }: { params?: { id?: string }
                 ? (run.inputTokens ?? 0) + (run.outputTokens ?? 0)
                 : null
             const tokensLabel = formatTokens(tokensTotal)
-            const costLabel = formatCostMinor(run.costMinor, run.currency)
+            const costLabel = formatCost(run.costMicros, run.costMinor, run.currency, locale)
             const gated = run.humanConfirmedAt == null && run.resultKind === 'proposal'
             const runLabel = run.externalRunId ?? `RUN-${run.id.slice(0, 8)}`
             const subtitle = [
