@@ -28,7 +28,7 @@ export default function SelenaBrandWidget() {
   return (
     <a
       href="/backend/selena-demo/inbox"
-      className="relative mx-3 overflow-hidden bg-primary px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-primary-foreground transition-opacity hover:opacity-90"
+      className="relative mx-3 -mt-4 block w-fit overflow-hidden bg-primary px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-primary-foreground transition-opacity hover:opacity-90"
       data-selena-chamfer="lg"
       data-testid="selena-brand-block"
       aria-label={t('selena_demo.brand.home', 'Selena warranty claims demo')}
