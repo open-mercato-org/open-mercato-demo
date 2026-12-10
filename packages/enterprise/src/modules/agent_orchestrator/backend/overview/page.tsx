@@ -303,6 +303,14 @@ export default function AgentFleetOverviewPage() {
       .sort((a, b) => b.runs - a.runs)
   }, [agentIds, agentMetrics, agentLabels, agentIcons, agentKinds])
 
+  const [showIdleAgents, setShowIdleAgents] = React.useState(false)
+  const idleAgentCount = React.useMemo(() => trust.filter((row) => row.status === 'new').length, [trust])
+  const foldIdleAgents = idleAgentCount > 0 && idleAgentCount < trust.length
+  const visibleTrust = React.useMemo(
+    () => (foldIdleAgents && !showIdleAgents ? trust.filter((row) => row.status !== 'new') : trust),
+    [trust, foldIdleAgents, showIdleAgents],
+  )
+
   const stuck = React.useMemo<StuckRow[]>(() => {
     return pendingProposals
       .map((proposal) => {
@@ -542,7 +550,7 @@ export default function AgentFleetOverviewPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {trust.map((row) => (
+                      {visibleTrust.map((row) => (
                         <TableRow
                           key={row.id}
                           tabIndex={0}
@@ -579,6 +587,23 @@ export default function AgentFleetOverviewPage() {
                       ))}
                     </TableBody>
                   </Table>
+                  {foldIdleAgents ? (
+                    <div className="border-t border-border px-2 pt-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full justify-center text-muted-foreground"
+                        aria-expanded={showIdleAgents}
+                        data-testid="overview-trust-idle-toggle"
+                        onClick={() => setShowIdleAgents((value) => !value)}
+                      >
+                        {showIdleAgents
+                          ? t('agent_orchestrator.overview.trust.hideIdle')
+                          : t('agent_orchestrator.overview.trust.showIdle', undefined, { count: idleAgentCount })}
+                      </Button>
+                    </div>
+                  ) : null}
                   </div>
                 )}
               </Panel>
