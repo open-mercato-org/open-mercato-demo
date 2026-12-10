@@ -113,3 +113,13 @@ yarn mercato selena_demo approve-alert L2611-0457 [--reject | --reject-lotBlock 
 yarn mercato selena_demo retry [workflowInstanceId]   # replay failed runs, or one run parked after an agent step
 yarn mercato selena_demo reset     # delete demo-tenant business data, then seed
 ```
+
+## UI pass (2026-12-10)
+
+Patterns taken from the BizDev demo (`feat/bizdev-pipline`, commit 04e7f2a509), all module-local in `components/`:
+`labels.ts` (tool, agent, command, rule and status labels; never show raw ids or enum values), `useSelenaFormatters.ts`, `SelenaStatusBadge`, `StorySection`, `NextStepCallout`, plus per-page folders `components/{audit,home,lot-alert}`.
+
+- Claim panel: hero header with pills, next-step banner (agents working / waiting for advisor or QM / done / failed + Retry), stepper, decision card with confidence bar, rule chips, grouped evidence with source icons, e-mail side by side with the Polish translation.
+- Audit: decrypted command log (`findWithDecryption` on `ActionLog`), summary tiles, agent run feed with tool sentences, vertical timeline.
+- Inbox grouped by act with next-step callout; new status `waiting_for_person` (a review task is open for someone else).
+- Dashboard grouped Speed / Quality / Commercial, claims by country; how-it-works as a pipeline of step cards; lot alert list and detail redesigned.

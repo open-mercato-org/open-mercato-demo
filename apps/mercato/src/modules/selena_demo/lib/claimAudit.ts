@@ -1,4 +1,6 @@
 import type { EntityManager } from '@mikro-orm/postgresql'
+import { findWithDecryption } from '@open-mercato/shared/lib/encryption/find'
+import { ActionLog } from '@open-mercato/core/modules/audit_logs/data/entities'
 import type { SelenaAuditEntry, SelenaTraceSummary } from '../data/validators'
 import { SELENA_DEMO_USERS } from './constants'
 import { queryFirst, queryRows, readStringColumn } from './db'
@@ -31,15 +33,22 @@ export function shortToolName(toolName: string): string {
   return parts[parts.length - 1] || toolName
 }
 
-export function summarizeProposedOutput(output: unknown): string | null {
+export type ProposedOutput = { key: string; value: string }
+
+export function readProposedOutput(output: unknown): ProposedOutput | null {
   const record = readObject(output)
   if (!record) return null
   const nested = readObject(record.data) ?? record
   for (const key of PROPOSED_KEYS) {
     const value = nested[key]
-    if (typeof value === 'string' && value.trim().length > 0) return truncate(`${key}: ${value.trim()}`, 160)
+    if (typeof value === 'string' && value.trim().length > 0) return { key, value: value.trim() }
   }
   return null
+}
+
+export function summarizeProposedOutput(output: unknown): string | null {
+  const proposed = readProposedOutput(output)
+  return proposed ? truncate(`${proposed.key}: ${proposed.value}`, 160) : null
 }
 
 export function uniqueOrdered(values: readonly string[]): string[] {
@@ -53,13 +62,26 @@ export function uniqueOrdered(values: readonly string[]): string[] {
   return result
 }
 
-export function formatFormData(formData: unknown): string | null {
+export type FormFieldValue = string | number | boolean
+
+export function readFormFields(formData: unknown): Record<string, FormFieldValue> | null {
   const record = readObject(formData)
   if (!record) return null
-  const parts = Object.entries(record)
-    .filter(([, value]) => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
-    .map(([key, value]) => `${key}=${String(value)}`)
-  return parts.length > 0 ? truncate(parts.join(', ')) : null
+  const fields: Record<string, FormFieldValue> = {}
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === 'string') {
+      if (value.trim().length > 0) fields[key] = truncate(value.trim())
+    } else if (typeof value === 'number' || typeof value === 'boolean') {
+      fields[key] = value
+    }
+  }
+  return Object.keys(fields).length > 0 ? fields : null
+}
+
+export function formatFormData(formData: unknown): string | null {
+  const fields = readFormFields(formData)
+  if (!fields) return null
+  return truncate(Object.entries(fields).map(([key, value]) => `${key}=${String(value)}`).join(', '))
 }
 
 async function listClaimWorkflowInstances(em: EntityManager, scope: SelenaDataScope, claimId: string): Promise<Array<{ id: string; context: Record<string, unknown> | null }>> {
@@ -96,6 +118,13 @@ type AgentRunRow = {
   tokens: number | null
   output: unknown
   model: string | null
+}
+
+function runDuration(run: AgentRunRow): number | null {
+  if (run.latencyMs !== null && Number.isFinite(run.latencyMs)) return run.latencyMs
+  if (!run.createdAt || !run.completedAt) return null
+  const elapsed = Date.parse(run.completedAt) - Date.parse(run.createdAt)
+  return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null
 }
 
 async function listAgentRuns(em: EntityManager, scope: SelenaDataScope, instanceIds: readonly string[]): Promise<AgentRunRow[]> {
@@ -152,18 +181,44 @@ export async function loadClaimTraceSummary(em: EntityManager, scope: SelenaData
   const runs = await listAgentRuns(em, scope, instances.map((instance) => instance.id))
   const tools = await listToolNamesByRun(em, scope, runs.map((run) => run.id))
   return {
-    runs: runs.map((run) => ({
-      runId: run.id,
-      agentId: run.agentId,
-      status: run.status,
-      startedAt: run.createdAt,
-      latencyMs: run.latencyMs,
-      tokens: run.tokens,
-      checked: uniqueOrdered(tools.get(run.id) ?? []),
-      proposed: summarizeProposedOutput(run.output),
-      href: `${TRACE_HREF_PREFIX}${run.id}`,
-    })),
+    runs: runs.map((run) => {
+      const proposed = readProposedOutput(run.output)
+      const calls = tools.get(run.id) ?? []
+      return {
+        runId: run.id,
+        agentId: run.agentId,
+        status: run.status,
+        startedAt: run.createdAt,
+        latencyMs: runDuration(run),
+        tokens: run.tokens,
+        checked: uniqueOrdered(calls),
+        proposed: summarizeProposedOutput(run.output),
+        href: `${TRACE_HREF_PREFIX}${run.id}`,
+        completedAt: run.completedAt,
+        model: run.model,
+        toolCallCount: calls.length,
+        proposedKey: proposed?.key ?? null,
+        proposedValue: proposed?.value ?? null,
+      }
+    }),
   }
+}
+
+export function readFiredRuleIds(result: Record<string, unknown>): string[] {
+  const lists = [result.fired, result.rules].filter(Array.isArray)
+  const fired: string[] = []
+  for (const list of lists) {
+    for (const entry of list as unknown[]) {
+      if (typeof entry === 'string') {
+        fired.push(entry)
+        continue
+      }
+      const rule = readObject(entry)
+      if (!rule || rule.fired === false || typeof rule.ruleId !== 'string') continue
+      fired.push(rule.ruleId)
+    }
+  }
+  return uniqueOrdered(fired)
 }
 
 export function readFiredRules(result: Record<string, unknown>): string[] {
@@ -183,34 +238,31 @@ export function readFiredRules(result: Record<string, unknown>): string[] {
   return uniqueOrdered(fired)
 }
 
-function readGateEntry(context: Record<string, unknown> | null, at: string | null): SelenaAuditEntry | null {
-  const gate = readObject(readObject(context?.gate)?.result)
+export function buildGateEntry(result: unknown, at: string | null, gateScope: 'claim' | 'remedy'): SelenaAuditEntry | null {
+  const gate = readObject(result)
   if (!gate || !at) return null
   const route = typeof gate.route === 'string' ? gate.route : null
   const fired = readFiredRules(gate)
+  const label = gateScope === 'remedy' ? 'remedy gate' : 'gate'
   return {
     at,
     kind: 'gate',
-    title: route ? `gate → ${route}` : 'gate',
+    title: route ? `${label} → ${route}` : label,
     detail: fired.length > 0 ? fired.join(', ') : null,
     actor: null,
     href: null,
+    route,
+    gateScope,
+    ruleIds: readFiredRuleIds(gate),
   }
 }
 
+function readGateEntry(context: Record<string, unknown> | null, at: string | null): SelenaAuditEntry | null {
+  return buildGateEntry(readObject(context?.gate)?.result, at, 'claim')
+}
+
 function readRemedyGateEntry(context: Record<string, unknown> | null, at: string | null): SelenaAuditEntry | null {
-  const remedy = readObject(readObject(context?.remedy)?.result)
-  if (!remedy || !at) return null
-  const route = typeof remedy.route === 'string' ? remedy.route : null
-  const fired = readFiredRules(remedy)
-  return {
-    at,
-    kind: 'gate',
-    title: route ? `remedy gate → ${route}` : 'remedy gate',
-    detail: fired.length > 0 ? fired.join(', ') : null,
-    actor: null,
-    href: null,
-  }
+  return buildGateEntry(readObject(context?.remedy)?.result, at, 'remedy')
 }
 
 export async function loadClaimAudit(
@@ -225,8 +277,10 @@ export async function loadClaimAudit(
   const instances = await listClaimWorkflowInstances(em, scope, claimId)
   const instanceIds = instances.map((instance) => instance.id)
   const runs = await listAgentRuns(em, scope, instanceIds)
+  const runTools = await listToolNamesByRun(em, scope, runs.map((run) => run.id))
   const entries: SelenaAuditEntry[] = []
   for (const run of runs) {
+    const proposed = readProposedOutput(run.output)
     entries.push({
       at: run.createdAt ?? new Date(0).toISOString(),
       kind: 'agent_run',
@@ -234,6 +288,15 @@ export async function loadClaimAudit(
       detail: [run.status, run.model, summarizeProposedOutput(run.output)].filter(Boolean).join(' · ') || null,
       actor: null,
       href: `${TRACE_HREF_PREFIX}${run.id}`,
+      runId: run.id,
+      agentId: run.agentId,
+      toolNames: uniqueOrdered(runTools.get(run.id) ?? []),
+      status: run.status,
+      model: run.model,
+      durationMs: runDuration(run),
+      tokens: run.tokens,
+      proposedKey: proposed?.key ?? null,
+      proposedValue: proposed?.value ?? null,
     })
   }
   const decider = runs.filter((run) => run.agentId.endsWith('claim_decider')).pop()
@@ -253,13 +316,18 @@ export async function loadClaimAudit(
     )
     for (const task of tasks) {
       const completedAt = readStringColumn(task, 'completed_at')
+      const taskName = readStringColumn(task, 'task_name')
+      const taskStatus = readStringColumn(task, 'status')
       entries.push({
         at: completedAt ?? readStringColumn(task, 'created_at') ?? new Date(0).toISOString(),
         kind: 'human_decision',
-        title: `${readStringColumn(task, 'task_name') ?? 'task'} (${readStringColumn(task, 'status') ?? 'unknown'})`,
+        title: `${taskName ?? 'task'} (${taskStatus ?? 'unknown'})`,
         detail: formatFormData(task.form_data),
         actor: actorLabel(readStringColumn(task, 'completed_by')),
         href: `${TASK_HREF_PREFIX}${String(task.id)}`,
+        taskName,
+        taskStatus,
+        formData: readFormFields(task.form_data),
       })
     }
     const proposals = await queryRows<Record<string, unknown>>(
@@ -271,31 +339,40 @@ export async function loadClaimAudit(
     )
     for (const proposal of proposals) {
       const disposition = readStringColumn(proposal, 'disposition') ?? 'pending'
+      const agentId = readStringColumn(proposal, 'agent_id')
       entries.push({
         at: readStringColumn(proposal, disposition === 'pending' ? 'created_at' : 'updated_at') ?? new Date(0).toISOString(),
         kind: 'proposal_disposition',
-        title: `${readStringColumn(proposal, 'agent_id') ?? 'agent'} → ${disposition}`,
+        title: `${agentId ?? 'agent'} → ${disposition}`,
         detail: readStringColumn(proposal, 'disposition_reason'),
         actor: actorLabel(readStringColumn(proposal, 'disposition_by')),
         href: null,
+        agentId,
+        disposition,
       })
     }
   }
-  const actions = await queryRows<Record<string, unknown>>(
+  const actions = await findWithDecryption(
     em,
-    `select command_id, action_label, actor_user_id, created_at from action_logs
-      where tenant_id = ? and organization_id = ? and deleted_at is null and (resource_id = ? or parent_resource_id = ?)
-      order by created_at asc limit 200`,
-    [scope.tenantId, scope.organizationId, claimId, claimId],
+    ActionLog,
+    {
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      deletedAt: null,
+      $or: [{ resourceId: claimId }, { parentResourceId: claimId }],
+    },
+    { orderBy: { createdAt: 'asc' }, limit: 200 },
+    scope,
   )
   for (const action of actions) {
     entries.push({
-      at: readStringColumn(action, 'created_at') ?? new Date(0).toISOString(),
+      at: action.createdAt instanceof Date ? action.createdAt.toISOString() : new Date(0).toISOString(),
       kind: 'command',
-      title: readStringColumn(action, 'command_id') ?? 'command',
-      detail: readStringColumn(action, 'action_label'),
-      actor: actorLabel(readStringColumn(action, 'actor_user_id')),
+      title: action.commandId ?? 'command',
+      detail: action.actionLabel ?? null,
+      actor: actorLabel(action.actorUserId ?? null),
       href: null,
+      commandId: action.commandId ?? null,
     })
   }
   entries.sort((left, right) => Date.parse(left.at) - Date.parse(right.at))

@@ -3,7 +3,7 @@ import type { SelenaDashboard, SelenaGoodwillRecord } from '../data/validators'
 import { SELENA_DEMO_CURRENCY, SELENA_REJECTION_REASON_APPLICATION_ERROR } from './constants'
 import { queryRows, readStringColumn, type SqlParam } from './db'
 import { listGoodwillLedger } from './goodwillLedger'
-import { listLotAlerts } from './lotAlerts'
+import { listLotAlerts, resolveCustomerCountries } from './lotAlerts'
 
 export const SELENA_DECISION_STATUSES = ['approved', 'rejected', 'info_requested'] as const
 
@@ -14,6 +14,7 @@ export type DashboardClaimFact = {
   submittedAt: string | null
   firstDecisionAt: string | null
   claimedAmount: number
+  country?: string | null
 }
 
 const HOUR_MS = 60 * 60 * 1000
@@ -51,6 +52,11 @@ export function computeDashboardKpis(params: {
   const goodwill = params.goodwill.filter((record) => claimIds.has(record.claimId))
   const statusCounts = new Map<string, number>(SELENA_DASHBOARD_STATUS_ORDER.map((status) => [status, 0]))
   for (const claim of claims) statusCounts.set(claim.status, (statusCounts.get(claim.status) ?? 0) + 1)
+  const countryCounts = new Map<string, number>()
+  for (const claim of claims) {
+    const country = claim.country?.trim().toUpperCase()
+    if (country) countryCounts.set(country, (countryCounts.get(country) ?? 0) + 1)
+  }
   return {
     demoData: true,
     claimCount: claims.length,
@@ -63,6 +69,9 @@ export function computeDashboardKpis(params: {
     goodwillSalesValue: roundTo(goodwill.reduce((sum, record) => sum + record.estimatedOrderValue, 0), 2),
     currency: params.currency ?? SELENA_DEMO_CURRENCY,
     byStatus: Array.from(statusCounts.entries()).map(([status, count]) => ({ status, count })),
+    byCountry: Array.from(countryCounts.entries())
+      .map(([country, count]) => ({ country, count }))
+      .sort((left, right) => right.count - left.count || left.country.localeCompare(right.country)),
   }
 }
 
@@ -80,7 +89,7 @@ export async function loadDashboardClaimFacts(
   }
   const rows = await queryRows<Record<string, unknown>>(
     em,
-    `select c.id, c.status, c.rejection_reason_code, c.submitted_at,
+    `select c.id, c.organization_id, c.customer_id, c.status, c.rejection_reason_code, c.submitted_at,
             (select min(e.created_at) from warranty_claim_events e
               where e.claim_id = c.id and e.tenant_id = c.tenant_id and e.kind = 'status_changed'
                 and e.payload ->> 'to' in (${SELENA_DECISION_STATUSES.map(() => '?').join(', ')})) as first_decision_at,
@@ -90,14 +99,22 @@ export async function loadDashboardClaimFacts(
       where c.tenant_id = ? and c.deleted_at is null and c.status <> 'draft'${orgFilter}`,
     params,
   )
-  return rows.map((row) => ({
-    claimId: String(row.id),
-    status: readStringColumn(row, 'status') ?? 'unknown',
-    rejectionReasonCode: readStringColumn(row, 'rejection_reason_code'),
-    submittedAt: readStringColumn(row, 'submitted_at'),
-    firstDecisionAt: readStringColumn(row, 'first_decision_at'),
-    claimedAmount: Number(row.claimed_amount ?? 0) || 0,
-  }))
+  const customers = rows
+    .map((row) => ({ customerId: readStringColumn(row, 'customer_id'), organizationId: readStringColumn(row, 'organization_id') }))
+    .filter((entry): entry is { customerId: string; organizationId: string } => !!entry.customerId && !!entry.organizationId)
+  const countries = customers.length > 0 ? await resolveCustomerCountries(em, tenantId, customers) : new Map<string, string>()
+  return rows.map((row) => {
+    const customerId = readStringColumn(row, 'customer_id')
+    return {
+      claimId: String(row.id),
+      status: readStringColumn(row, 'status') ?? 'unknown',
+      rejectionReasonCode: readStringColumn(row, 'rejection_reason_code'),
+      submittedAt: readStringColumn(row, 'submitted_at'),
+      firstDecisionAt: readStringColumn(row, 'first_decision_at'),
+      claimedAmount: Number(row.claimed_amount ?? 0) || 0,
+      country: customerId ? countries.get(customerId) ?? null : null,
+    }
+  })
 }
 
 export async function loadSelenaDashboard(

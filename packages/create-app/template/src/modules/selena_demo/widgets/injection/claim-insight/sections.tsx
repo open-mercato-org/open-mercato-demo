@@ -1,0 +1,418 @@
+"use client"
+
+import * as React from 'react'
+import {
+  BookOpen,
+  Building2,
+  Check,
+  CircleDashed,
+  CloudSun,
+  FileText,
+  Link as LinkIcon,
+  Loader2,
+  Mail,
+  Package,
+  X,
+} from 'lucide-react'
+import { Button } from '@open-mercato/ui/primitives/button'
+import { Progress, type ProgressTone } from '@open-mercato/ui/primitives/progress'
+import { StatusBadge, type StatusBadgeVariant } from '@open-mercato/ui/primitives/status-badge'
+import { useT } from '@open-mercato/shared/lib/i18n/context'
+import type { ClaimEvidenceSource, ClaimInsightResponse, GateRuleResult, SelenaGateRoute } from '../../../data/validators'
+import { SelenaStatusBadge } from '../../../components/SelenaStatusBadge'
+import { ruleCode } from '../../../components/labels'
+import {
+  EVIDENCE_GROUPS,
+  buildEvidenceRows,
+  displaySourceRef,
+  findRowSource,
+  firedRuleLabelKey,
+  formatMoney,
+  humanizeMissingItem,
+  isNavigableSourceRef,
+  milestoneStates,
+  ruleEffectVariant,
+  stripRuleCodePrefix,
+  type MilestoneState,
+} from './helpers'
+
+type IconComponent = React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
+
+const SOURCE_ICONS: Record<string, IconComponent> = {
+  invoice: FileText,
+  lot: Package,
+  datasheet: BookOpen,
+  product: BookOpen,
+  weather: CloudSun,
+  weather_mock: CloudSun,
+  crm: Building2,
+  customer: Building2,
+  email: Mail,
+}
+
+const ROUTE_VARIANT: Record<SelenaGateRoute, StatusBadgeVariant> = {
+  blocked: 'error',
+  quality_manager: 'warning',
+  advisor: 'warning',
+  auto: 'success',
+}
+
+const MILESTONE_TONE: Record<MilestoneState, { box: string; icon: string; label: string }> = {
+  reached: { box: 'border-status-success-border bg-status-success-bg', icon: 'text-status-success-icon', label: 'text-foreground' },
+  current: { box: 'border-status-info-border bg-status-info-bg', icon: 'text-status-info-icon', label: 'text-status-info-text font-semibold' },
+  pending: { box: 'border-border bg-muted', icon: 'text-muted-foreground', label: 'text-muted-foreground' },
+  failed: { box: 'border-status-error-border bg-status-error-bg', icon: 'text-status-error-icon', label: 'text-status-error-text font-semibold' },
+}
+
+function MilestoneIcon({ state, className }: { state: MilestoneState; className: string }) {
+  if (state === 'reached') return <Check className={className} aria-hidden />
+  if (state === 'current') return <Loader2 className={`${className} animate-spin`} aria-hidden />
+  if (state === 'failed') return <X className={className} aria-hidden />
+  return <CircleDashed className={className} aria-hidden />
+}
+
+export function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{children}</h3>
+      {aside}
+    </div>
+  )
+}
+
+export function MilestoneStepper({ insight }: { insight: ClaimInsightResponse }) {
+  const t = useT()
+  const states = milestoneStates(insight)
+  return (
+    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" data-testid="selena-claim-milestones">
+      {insight.milestones.map((milestone, index) => {
+        const state = states[index] ?? 'pending'
+        const tone = MILESTONE_TONE[state]
+        return (
+          <li key={milestone.key} data-state={state} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${tone.box}`}>
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-background">
+              <MilestoneIcon state={state} className={`size-4 ${tone.icon}`} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-xs text-muted-foreground">{index + 1}</span>
+              <span className={`block truncate text-sm ${tone.label}`}>{t(`selena_demo.claimInsight.milestones.${milestone.key}`, milestone.label)}</span>
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function confidenceTone(confidence: number): ProgressTone {
+  if (confidence >= 0.75) return 'success'
+  if (confidence >= 0.5) return 'warning'
+  return 'destructive'
+}
+
+export function DecisionCard({ insight }: { insight: ClaimInsightResponse }) {
+  const t = useT()
+  const decision = insight.decision
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4" data-testid="selena-claim-decision">
+      <SectionTitle>{t('selena_demo.claimInsight.decision.title', 'Proposed decision')}</SectionTitle>
+      {decision ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <SelenaStatusBadge kind="decision" value={decision.proposedStatus} />
+          </div>
+          <Progress
+            value={Math.round(decision.confidence * 100)}
+            tone={confidenceTone(decision.confidence)}
+            size="md"
+            showValue
+            label={<span className="text-xs text-muted-foreground">{t('selena_demo.claimInsight.decision.confidence', 'Confidence')}</span>}
+          />
+          <p className="text-sm leading-relaxed">{decision.rationale}</p>
+          <RemedyLine insight={insight} />
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t('selena_demo.claimInsight.gate.empty', 'No proposal yet.')}</p>
+      )}
+    </div>
+  )
+}
+
+const REMEDY_FALLBACKS: Record<string, string> = {
+  none: 'No remedy',
+  goodwill_discount: 'Goodwill discount',
+  replacement: 'Replacement',
+  credit_note: 'Credit note',
+}
+
+function RemedyLine({ insight }: { insight: ClaimInsightResponse }) {
+  const t = useT()
+  const decision = insight.decision
+  if (!decision) return null
+  const remedy = t(`selena_demo.claimInsight.remedies.${decision.suggestedRemedy}`, REMEDY_FALLBACKS[decision.suggestedRemedy] ?? decision.suggestedRemedy)
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm" data-testid="selena-claim-remedy">
+      <span className="text-xs text-muted-foreground">{t('selena_demo.claimInsight.remedies.title', 'Suggested remedy')}</span>
+      <StatusBadge variant={decision.suggestedRemedy === 'none' ? 'neutral' : 'info'}>{remedy}</StatusBadge>
+      {decision.remedyValue ? <span className="font-medium">{formatMoney(decision.remedyValue)}</span> : null}
+    </div>
+  )
+}
+
+function RuleRow({ rule }: { rule: GateRuleResult }) {
+  const t = useT()
+  const code = ruleCode(rule.ruleId) ?? rule.ruleId
+  const label = stripRuleCodePrefix(t(firedRuleLabelKey(rule), rule.reasonCode.replace(/[_.:-]+/g, ' ')))
+  return (
+    <li className="flex items-start gap-3 text-sm" data-rule={code}>
+      <StatusBadge variant={ruleEffectVariant(rule.effect)} className="shrink-0 font-mono">{code}</StatusBadge>
+      <span className="pt-0.5">{label}</span>
+    </li>
+  )
+}
+
+export function GatePanel({ insight }: { insight: ClaimInsightResponse }) {
+  const t = useT()
+  const gate = insight.gate
+  const feedback = insight.gateFeedback
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4" data-testid="selena-claim-gate">
+      <SectionTitle
+        aside={
+          gate ? (
+            <StatusBadge variant={ROUTE_VARIANT[gate.route]} dot>
+              {t(`selena_demo.claimInsight.gate.routes.${gate.route}`, gate.route)}
+            </StatusBadge>
+          ) : null
+        }
+      >
+        {t('selena_demo.claimInsight.gate.rulesTitle', 'Rule gate')}
+      </SectionTitle>
+      {gate ? (
+        gate.fired.length > 0 ? (
+          <ul className="flex flex-col gap-2">
+            {gate.fired.map((rule) => (
+              <RuleRow key={rule.ruleId} rule={rule} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t('selena_demo.claimInsight.gate.noRules', 'No gate rule fired.')}</p>
+        )
+      ) : (
+        <p className="text-sm text-muted-foreground">{t('selena_demo.claimInsight.gate.pending', 'The rule gate runs once the decider proposes a decision.')}</p>
+      )}
+      {feedback && feedback.ruleIds.length > 0 ? (
+        <div className="flex flex-col gap-2 rounded-md border border-status-warning-border bg-status-warning-bg p-3">
+          <p className="text-sm text-status-warning-text">
+            {t('selena_demo.claimInsight.gate.sentBack', 'The gate sent proposal attempt {attempt} back to the decider because of:', { attempt: feedback.attempt })}
+          </p>
+          <ul className="flex flex-col gap-1">
+            {feedback.ruleIds.map((ruleId) => (
+              <li key={ruleId} className="flex items-start gap-2 text-sm">
+                <StatusBadge variant="warning" className="shrink-0 font-mono">{ruleCode(ruleId) ?? ruleId}</StatusBadge>
+                <span className="pt-0.5">{stripRuleCodePrefix(t(`selena_demo.gate.rules.${ruleId}`, ruleId))}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function SourceChip({ source }: { source: ClaimEvidenceSource }) {
+  const t = useT()
+  const type = source.type.toLowerCase()
+  const Icon = SOURCE_ICONS[type] ?? LinkIcon
+  const typeLabel = t(`selena_demo.claimInsight.sourceTypes.${type}`, source.type)
+  const content = (
+    <>
+      <Icon className="size-3.5 shrink-0" aria-hidden />
+      <span className="truncate">{typeLabel}</span>
+    </>
+  )
+  const className = 'inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground'
+  if (isNavigableSourceRef(source.ref)) {
+    return (
+      <a href={source.ref} target="_blank" rel="noreferrer" className={`${className} hover:text-foreground hover:underline`} title={source.ref}>
+        {content}
+      </a>
+    )
+  }
+  return (
+    <span className={className} title={displaySourceRef(source.type, source.ref)}>
+      {content}
+    </span>
+  )
+}
+
+export function EvidencePanel({ insight }: { insight: ClaimInsightResponse }) {
+  const t = useT()
+  const evidence = insight.evidence
+  if (!evidence) {
+    return (
+      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+        <SectionTitle>{t('selena_demo.claimInsight.evidence.title', 'Evidence')}</SectionTitle>
+        <p className="text-sm text-muted-foreground">{t('selena_demo.claimInsight.evidence.empty', 'Evidence is being collected.')}</p>
+      </div>
+    )
+  }
+  const rows = buildEvidenceRows(evidence)
+  return (
+    <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4" data-testid="selena-claim-evidence">
+      <SectionTitle>{t('selena_demo.claimInsight.evidence.titleResearcher', 'Evidence found by the researcher')}</SectionTitle>
+      <div className="grid gap-4 md:grid-cols-3">
+        {EVIDENCE_GROUPS.map((group) => {
+          const groupRows = rows.filter((row) => row.group === group.key)
+          if (groupRows.length === 0) return null
+          return (
+            <div key={group.key} className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-muted-foreground">{t(group.labelKey, group.fallback)}</span>
+              <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+                {groupRows.map((row) => {
+                  const source = findRowSource(row, evidence.sources)
+                  return (
+                    <li key={row.key} className="flex flex-col gap-1 px-3 py-2" data-evidence={row.key}>
+                      <span className="text-xs text-muted-foreground">{t(row.labelKey, row.fallback)}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-medium">{row.value}</span>
+                        {source ? <SourceChip source={source} /> : null}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )
+        })}
+      </div>
+      {evidence.symptoms.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium text-muted-foreground">{t('selena_demo.claimInsight.evidence.symptoms', 'Symptoms')}</span>
+          <div className="flex flex-wrap gap-2">
+            {evidence.symptoms.map((symptom) => (
+              <StatusBadge key={symptom} variant="neutral">{symptom}</StatusBadge>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {evidence.missingData.length > 0 ? (
+        <div className="flex flex-col gap-2" data-testid="selena-claim-evidence-missing">
+          <span className="text-xs font-medium text-status-warning-text">{t('selena_demo.claimInsight.evidence.missingTitle', 'Missing information')}</span>
+          <div className="flex flex-wrap gap-2">
+            {evidence.missingData.map((item) => (
+              <StatusBadge key={item} variant="warning" dot>{humanizeMissingItem(item)}</StatusBadge>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {evidence.sources.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium text-muted-foreground">{t('selena_demo.claimInsight.evidence.sources', 'Sources')}</span>
+          <ul className="flex flex-wrap gap-2">
+            {evidence.sources.map((source, index) => (
+              <li key={`${source.type}-${source.ref}-${index}`} className="max-w-full">
+                <SourceChip source={source} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+const LONG_TEXT_THRESHOLD = 480
+
+function MessageCard({ heading, subject, body, testId }: { heading: React.ReactNode; subject: string | null; body: string; testId?: string }) {
+  const t = useT()
+  const [expanded, setExpanded] = React.useState(false)
+  const isLong = body.length > LONG_TEXT_THRESHOLD
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-muted p-4" data-testid={testId}>
+      <span className="text-xs font-medium text-muted-foreground">{heading}</span>
+      {subject ? <p className="text-sm font-semibold">{subject}</p> : null}
+      <p className={`whitespace-pre-line text-sm leading-relaxed ${isLong && !expanded ? 'line-clamp-6' : ''}`}>{body}</p>
+      {isLong ? (
+        <Button type="button" variant="link" size="sm" className="h-auto self-start p-0" onClick={() => setExpanded((value) => !value)}>
+          {expanded ? t('selena_demo.claimInsight.message.showLess', 'Show less') : t('selena_demo.claimInsight.message.showMore', 'Show more')}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+export function EmailPanel({ insight }: { insight: ClaimInsightResponse }) {
+  const t = useT()
+  if (!insight.email) return null
+  const language = insight.email.language ? ` (${insight.email.language.toUpperCase()})` : ''
+  return (
+    <div className="flex flex-col gap-3" data-testid="selena-claim-email">
+      <SectionTitle>{t('selena_demo.claimInsight.email.sectionTitle', 'Customer e-mail')}</SectionTitle>
+      <div className="grid gap-3 md:grid-cols-2">
+        <MessageCard
+          heading={`${t('selena_demo.claimInsight.email.original', 'Original e-mail')}${language}`}
+          subject={insight.email.subject}
+          body={insight.email.body}
+        />
+        {insight.translationPl ? (
+          <MessageCard
+            heading={t('selena_demo.claimInsight.email.translation', 'Polish translation')}
+            subject={insight.translationPl.subject}
+            body={insight.translationPl.body}
+          />
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+const REPLY_STATUS_VARIANT: Record<'pending' | 'approved' | 'rejected', StatusBadgeVariant> = {
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'error',
+}
+
+export function ReplyPanel({ insight }: { insight: ClaimInsightResponse }) {
+  const t = useT()
+  if (!insight.reply) return null
+  const language = insight.reply.language ? ` (${insight.reply.language.toUpperCase()})` : ''
+  return (
+    <div className="flex flex-col gap-3" data-testid="selena-claim-reply">
+      <SectionTitle
+        aside={
+          insight.replyStatus ? (
+            <StatusBadge variant={REPLY_STATUS_VARIANT[insight.replyStatus]} dot>
+              {t(`selena_demo.claimInsight.reply.status.${insight.replyStatus}`, insight.replyStatus)}
+            </StatusBadge>
+          ) : null
+        }
+      >
+        {t('selena_demo.claimInsight.reply.draftTitle', 'Drafted customer reply')}
+      </SectionTitle>
+      <div className="grid gap-3 md:grid-cols-2">
+        <MessageCard
+          heading={`${t('selena_demo.claimInsight.reply.title', 'Customer reply')}${language}`}
+          subject={insight.reply.subject}
+          body={insight.reply.body}
+        />
+        <MessageCard
+          heading={t('selena_demo.claimInsight.email.translation', 'Polish translation')}
+          subject={insight.reply.translationPl.subject}
+          body={insight.reply.translationPl.body}
+        />
+      </div>
+      {insight.reply.attachments.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">{t('selena_demo.claimInsight.reply.attachments', 'Attachments')}</span>
+          {insight.reply.attachments.map((attachment) => (
+            <span key={attachment} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+              <FileText className="size-3.5" aria-hidden />
+              {attachment}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}

@@ -15,6 +15,7 @@ export function deriveInboxStatus(
   claimStatus: string | null,
   waitingForMe: boolean,
   workflowStatus?: string | null,
+  waitingForSomeone = false,
 ): SelenaInboxStatus {
   if (!claimStatus) return 'not_sent'
   if (workflowStatus === undefined) {
@@ -23,6 +24,7 @@ export function deriveInboxStatus(
     return 'closed'
   }
   if (waitingForMe) return 'waiting_for_me'
+  if (waitingForSomeone) return 'waiting_for_person'
   return 'in_progress'
 }
 
@@ -51,6 +53,7 @@ export async function listSelenaInbox(
   em: EntityManager,
   tenantId: string,
   waitingClaimIds: ReadonlySet<string> = new Set(),
+  openTaskClaimIds: ReadonlySet<string> = new Set(),
 ): Promise<SelenaInboxItem[]> {
   const refs = SELENA_CLAIM_FIXTURES.map((fixture) => fixture.id)
   const placeholders = refs.map(() => '?').join(', ')
@@ -86,6 +89,7 @@ export async function listSelenaInbox(
         claim?.status ?? null,
         claimId ? waitingClaimIds.has(claimId) : false,
         claimId ? workflowStatuses.get(claimId) ?? null : null,
+        claimId ? openTaskClaimIds.has(claimId) : false,
       ),
       claimId,
       claimNumber: claim?.claim_number ?? null,
@@ -109,6 +113,23 @@ export async function findClaimIdsWaitingForUser(
         and t.status in ('PENDING', 'IN_PROGRESS', 'ESCALATED')
         and (t.assigned_to = ? or t.claimed_by = ? or t.assigned_to_roles && ?::text[])`,
     [tenantId, userId, userId, `{${roleNames.map((role) => `"${role.replace(/["\\]/g, '')}"`).join(',')}}`],
+  )
+  const result = new Set<string>()
+  for (const row of rows) {
+    if (row.claim_id) result.add(row.claim_id)
+  }
+  return result
+}
+
+export async function findClaimIdsWithOpenTasks(em: EntityManager, tenantId: string): Promise<Set<string>> {
+  const rows = await queryRows<{ claim_id: string | null }>(
+    em,
+    `select wi.context ->> 'claimId' as claim_id
+       from user_tasks t
+       join workflow_instances wi on wi.id = t.workflow_instance_id and wi.tenant_id = t.tenant_id
+      where t.tenant_id = ?
+        and t.status in ('PENDING', 'IN_PROGRESS', 'ESCALATED')`,
+    [tenantId],
   )
   const result = new Set<string>()
   for (const row of rows) {

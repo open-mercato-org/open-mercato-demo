@@ -78,6 +78,8 @@ describe('selena_demo inbox status', () => {
     expect(deriveInboxStatus(null, false)).toBe('not_sent')
     expect(deriveInboxStatus('submitted', false)).toBe('in_progress')
     expect(deriveInboxStatus('under_review', true)).toBe('waiting_for_me')
+    expect(deriveInboxStatus('in_review', false, 'PAUSED', true)).toBe('waiting_for_person')
+    expect(deriveInboxStatus('in_review', true, 'PAUSED', true)).toBe('waiting_for_me')
     expect(deriveInboxStatus('rejected', true)).toBe('closed')
     expect(deriveInboxStatus('resolved', false)).toBe('closed')
   })

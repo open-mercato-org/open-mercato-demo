@@ -2,14 +2,17 @@
 
 import * as React from 'react'
 import { Page, PageHeader, PageBody } from '@open-mercato/ui/backend/Page'
-import { Alert, AlertDescription, AlertTitle } from '@open-mercato/ui/primitives/alert'
-import { KpiCard, BarChart } from '@open-mercato/ui/backend/charts'
+import { AlertTriangle, CheckCircle2, Gift, Inbox, Layers, ReceiptText, Timer, TrendingUp } from 'lucide-react'
+import { Alert, AlertDescription } from '@open-mercato/ui/primitives/alert'
+import { BarChart } from '@open-mercato/ui/backend/charts'
 import { ErrorMessage } from '@open-mercato/ui/backend/detail'
 import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
 import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import type { SelenaDashboard } from '../../../data/validators'
 import { SelenaWrongTenantAlert } from '../../../components/SelenaWrongTenantAlert'
+import { DashboardKpiGroup, type DashboardKpi } from '../../../components/home/DashboardKpiGroup'
+import { countryFlag } from '../../../lib/flags'
 
 export default function SelenaDashboardPage() {
   const t = useT()
@@ -51,6 +54,67 @@ export default function SelenaDashboardPage() {
   const percent = (value: number) => `${Math.round(value * 1000) / 10}%`
   const hours = (value: number) => t('selena_demo.dashboard.hoursValue', '{hours} h', { hours: value })
 
+  const activeAlerts = data?.activeLotAlerts ?? 0
+
+  const speed: DashboardKpi[] = [
+    { key: 'claims', title: t('selena_demo.dashboard.kpi.claims', 'Claims'), value: data?.claimCount ?? null, icon: Inbox, tone: 'info' },
+    { key: 'decided', title: t('selena_demo.dashboard.kpi.decided', 'Decided claims'), value: data?.decidedCount ?? null, icon: CheckCircle2, tone: 'success' },
+    {
+      key: 'avgDecision',
+      title: t('selena_demo.dashboard.kpi.avgDecision', 'Average time to decision'),
+      value: data?.avgHoursToDecision ?? null,
+      formatValue: hours,
+      icon: Timer,
+      tone: 'info',
+      caption: t('selena_demo.dashboard.caption.avgDecision', 'From submission to the first decision'),
+    },
+  ]
+  const quality: DashboardKpi[] = [
+    {
+      key: 'applicationErrorShare',
+      title: t('selena_demo.dashboard.kpi.applicationErrorShare', 'Application-error share'),
+      value: data?.applicationErrorShare ?? null,
+      formatValue: percent,
+      icon: AlertTriangle,
+      tone: 'warning',
+      caption: t('selena_demo.dashboard.caption.applicationErrorShare', 'Decided claims caused by wrong application'),
+    },
+    {
+      key: 'activeLotAlerts',
+      title: t('selena_demo.dashboard.kpi.activeLotAlerts', 'Active lot alerts'),
+      value: data?.activeLotAlerts ?? null,
+      icon: Layers,
+      tone: activeAlerts > 0 ? 'error' : 'success',
+      caption: t('selena_demo.dashboard.caption.activeLotAlerts', 'Lots with claims from several countries'),
+    },
+  ]
+  const commercial: DashboardKpi[] = [
+    {
+      key: 'creditNotesAvoided',
+      title: t('selena_demo.dashboard.kpi.creditNotesAvoided', 'Credit notes avoided'),
+      value: data?.creditNotesAvoidedValue ?? null,
+      formatValue: money,
+      icon: ReceiptText,
+      tone: 'success',
+      caption: t('selena_demo.dashboard.caption.creditNotesAvoided', 'Claim value rejected as application errors'),
+    },
+    { key: 'goodwillOffers', title: t('selena_demo.dashboard.kpi.goodwillOffers', 'Goodwill offers'), value: data?.goodwillOffers ?? null, icon: Gift, tone: 'info' },
+    {
+      key: 'goodwillSales',
+      title: t('selena_demo.dashboard.kpi.goodwillSales', 'Sales from goodwill offers (est.)'),
+      value: data?.goodwillSalesValue ?? null,
+      formatValue: money,
+      icon: TrendingUp,
+      tone: 'success',
+      caption: t('selena_demo.dashboard.caption.goodwillSales', 'Estimated value of the follow-up orders'),
+    },
+  ]
+
+  const countryData = (data?.byCountry ?? []).map((entry) => ({
+    country: `${countryFlag(entry.country)} ${entry.country}`.trim(),
+    count: entry.count,
+  }))
+
   return (
     <Page>
       <PageHeader
@@ -58,62 +122,63 @@ export default function SelenaDashboardPage() {
         description={t('selena_demo.dashboard.description', 'Claim handling KPIs across all demo countries.')}
       />
       <PageBody>
-        <div className="flex flex-col gap-4">
-          <Alert status="warning" style="lighter" data-testid="selena-dashboard-demo-data">
-            <AlertTitle>{t('selena_demo.dashboard.demoDataTitle', 'Demo data')}</AlertTitle>
-            <AlertDescription>
+        <div className="flex flex-col gap-6">
+          <Alert status="information" style="lighter" size="xs" data-testid="selena-dashboard-demo-data">
+            <AlertDescription className="text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">{t('selena_demo.dashboard.demoDataTitle', 'Demo data')}:</span>{' '}
               {t('selena_demo.dashboard.demoDataBody', 'Figures include about 15 seeded historical claims from the last 90 days plus the claims sent from the demo inbox. They are not real business results.')}
             </AlertDescription>
           </Alert>
           {wrongTenant ? <SelenaWrongTenantAlert /> : null}
           {error ? <ErrorMessage label={error} /> : null}
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <KpiCard title={t('selena_demo.dashboard.kpi.claims', 'Claims')} value={data?.claimCount ?? null} loading={loading} />
-            <KpiCard title={t('selena_demo.dashboard.kpi.decided', 'Decided claims')} value={data?.decidedCount ?? null} loading={loading} />
-            <KpiCard
-              title={t('selena_demo.dashboard.kpi.avgDecision', 'Average time to decision')}
-              value={data?.avgHoursToDecision ?? null}
-              formatValue={hours}
-              loading={loading}
-            />
-            <KpiCard
-              title={t('selena_demo.dashboard.kpi.applicationErrorShare', 'Application-error share')}
-              value={data?.applicationErrorShare ?? null}
-              formatValue={percent}
-              loading={loading}
-            />
-            <KpiCard
-              title={t('selena_demo.dashboard.kpi.creditNotesAvoided', 'Credit notes avoided')}
-              value={data?.creditNotesAvoidedValue ?? null}
-              formatValue={money}
-              loading={loading}
-            />
-            <KpiCard
-              title={t('selena_demo.dashboard.kpi.goodwillOffers', 'Goodwill offers')}
-              value={data?.goodwillOffers ?? null}
-              loading={loading}
-            />
-            <KpiCard
-              title={t('selena_demo.dashboard.kpi.goodwillSales', 'Sales from goodwill offers (est.)')}
-              value={data?.goodwillSalesValue ?? null}
-              formatValue={money}
-              loading={loading}
-            />
-            <KpiCard
-              title={t('selena_demo.dashboard.kpi.activeLotAlerts', 'Active lot alerts')}
-              value={data?.activeLotAlerts ?? null}
-              loading={loading}
-            />
-          </div>
-          <BarChart
-            title={t('selena_demo.dashboard.byStatus', 'Claims by status')}
-            data={(data?.byStatus ?? []).map((entry) => ({ status: t(`warranty_claims.status.${entry.status}`, entry.status), count: entry.count }))}
-            index="status"
-            categories={['count']}
-            categoryLabels={{ count: t('selena_demo.dashboard.kpi.claims', 'Claims') }}
-            loading={loading}
-            emptyMessage={t('selena_demo.dashboard.empty', 'No claims yet.')}
-          />
+          {!wrongTenant ? (
+            <>
+              <div className="grid gap-6 lg:grid-cols-3">
+                <DashboardKpiGroup
+                  testId="selena-dashboard-speed"
+                  title={t('selena_demo.dashboard.group.speed', 'Speed')}
+                  description={t('selena_demo.dashboard.group.speedHint', 'How fast claims get a decision')}
+                  kpis={speed}
+                  loading={loading}
+                />
+                <DashboardKpiGroup
+                  testId="selena-dashboard-quality"
+                  title={t('selena_demo.dashboard.group.quality', 'Quality')}
+                  description={t('selena_demo.dashboard.group.qualityHint', 'What the claims tell about product and use')}
+                  kpis={quality}
+                  loading={loading}
+                />
+                <DashboardKpiGroup
+                  testId="selena-dashboard-commercial"
+                  title={t('selena_demo.dashboard.group.commercial', 'Commercial')}
+                  description={t('selena_demo.dashboard.group.commercialHint', 'Money saved and sales won back')}
+                  kpis={commercial}
+                  loading={loading}
+                />
+              </div>
+              <div className="grid gap-4 lg:grid-cols-3">
+                <BarChart
+                  className="lg:col-span-2"
+                  title={t('selena_demo.dashboard.byStatus', 'Claims by status')}
+                  data={(data?.byStatus ?? []).map((entry) => ({ status: t(`warranty_claims.status.${entry.status}`, entry.status), count: entry.count }))}
+                  index="status"
+                  categories={['count']}
+                  categoryLabels={{ count: t('selena_demo.dashboard.kpi.claims', 'Claims') }}
+                  loading={loading}
+                  emptyMessage={t('selena_demo.dashboard.empty', 'No claims yet.')}
+                />
+                <BarChart
+                  title={t('selena_demo.dashboard.byCountry', 'Claims by country')}
+                  data={countryData}
+                  index="country"
+                  categories={['count']}
+                  categoryLabels={{ count: t('selena_demo.dashboard.kpi.claims', 'Claims') }}
+                  loading={loading}
+                  emptyMessage={t('selena_demo.dashboard.empty', 'No claims yet.')}
+                />
+              </div>
+            </>
+          ) : null}
         </div>
       </PageBody>
     </Page>

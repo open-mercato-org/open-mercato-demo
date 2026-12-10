@@ -1,207 +1,210 @@
 "use client"
 
 import * as React from 'react'
+import { Bot, ExternalLink } from 'lucide-react'
 import type { InjectionWidgetComponentProps } from '@open-mercato/shared/modules/widgets/injection'
-import { Card, CardContent, CardHeader, CardTitle } from '@open-mercato/ui/primitives/card'
-import { Badge, type BadgeVariant } from '@open-mercato/ui/primitives/badge'
+import { Card, CardContent, CardHeader } from '@open-mercato/ui/primitives/card'
 import { Button } from '@open-mercato/ui/primitives/button'
+import { Skeleton } from '@open-mercato/ui/primitives/skeleton'
+import { Spinner } from '@open-mercato/ui/primitives/spinner'
 import { ErrorMessage, LoadingMessage } from '@open-mercato/ui/backend/detail'
 import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
-import { Alert, AlertDescription, AlertTitle } from '@open-mercato/ui/primitives/alert'
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { useGuardedMutation } from '@open-mercato/ui/backend/injection/useGuardedMutation'
 import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
-import type { ClaimInsightResponse, SelenaGateRoute } from '../../../data/validators'
-import { buildEvidenceRows, firedRuleLabelKey, isNavigableSourceRef, readClaimIdFromPath } from './helpers'
+import type { ClaimInsightResponse } from '../../../data/validators'
+import { NextStepCallout } from '../../../components/NextStepCallout'
+import { SelenaStatusBadge } from '../../../components/SelenaStatusBadge'
+import { agentLabel, statusPresentation } from '../../../components/labels'
+import { buildHeroFacts, readClaimIdFromPath, resolveNextStep, type NextStepKind } from './helpers'
+import { DecisionCard, EmailPanel, EvidencePanel, GatePanel, MilestoneStepper, ReplyPanel } from './sections'
 
-const ROUTE_VARIANT: Record<SelenaGateRoute, BadgeVariant> = {
-  blocked: 'error',
-  quality_manager: 'warning',
-  advisor: 'info',
-  auto: 'success',
-}
+type TranslateFn = ReturnType<typeof useT>
 
-function MilestoneBar({ insight }: { insight: ClaimInsightResponse }) {
+function ClaimHero({ insight }: { insight: ClaimInsightResponse }) {
   const t = useT()
-  const nextIndex = insight.milestones.findIndex((milestone) => !milestone.reached)
-  return (
-    <ol className="flex flex-wrap items-center gap-2" data-testid="selena-claim-milestones">
-      {insight.milestones.map((milestone, index) => {
-        const state = milestone.reached ? 'reached' : index === nextIndex ? 'current' : 'pending'
-        const tone =
-          state === 'reached'
-            ? 'border-status-success-border bg-status-success-bg text-status-success-text'
-            : state === 'current'
-              ? 'border-status-info-border bg-status-info-bg text-status-info-text'
-              : 'border-border bg-muted text-muted-foreground'
-        return (
-          <li
-            key={milestone.key}
-            data-state={state}
-            className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${tone}`}
-          >
-            <span>{index + 1}</span>
-            <span>{t(`selena_demo.claimInsight.milestones.${milestone.key}`, milestone.label)}</span>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
-function GatePanel({ insight }: { insight: ClaimInsightResponse }) {
-  const t = useT()
-  if (!insight.decision && !insight.gate && !insight.gateFeedback) {
-    return <p className="text-sm text-muted-foreground">{t('selena_demo.claimInsight.gate.empty', 'No proposal yet.')}</p>
+  const facts = buildHeroFacts(insight)
+  let headline: string
+  if (insight.decision) {
+    const decision = statusPresentation('decision', insight.decision.proposedStatus)
+    headline = t('selena_demo.claimInsight.hero.proposal', 'Agents propose: {decision} ({confidence}% confidence)', {
+      decision: t(decision.label.key, decision.label.fallback),
+      confidence: Math.round(insight.decision.confidence * 100),
+    })
+  } else if (insight.workflow) {
+    headline = t('selena_demo.claimInsight.hero.analysing', 'Agents are analysing the claim')
+  } else {
+    headline = t('selena_demo.claimInsight.hero.notStarted', 'AI claim handling has not started yet')
   }
   return (
-    <div className="flex flex-col gap-3" data-testid="selena-claim-gate">
-      {insight.decision ? (
-        <div className="flex flex-col gap-1">
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-status-info-bg text-status-info-icon">
+          <Bot className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">
-              {t(`selena_demo.claimInsight.status.${insight.decision.proposedStatus}`, insight.decision.proposedStatus)}
-            </Badge>
-            <span className="text-xs text-muted-foreground">
-              {t('selena_demo.claimInsight.gate.confidence', 'Confidence {value}%', { value: Math.round(insight.decision.confidence * 100) })}
+            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {t('selena_demo.claimInsight.hero.eyebrow', 'AI claim handling')}
             </span>
+            {insight.workflow ? <SelenaStatusBadge kind="workflow" value={insight.workflow.status} /> : null}
           </div>
-          <p className="text-sm">{insight.decision.rationale}</p>
-        </div>
-      ) : null}
-      {insight.gate ? (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">{t('selena_demo.claimInsight.gate.route', 'Route')}</span>
-            <Badge variant={ROUTE_VARIANT[insight.gate.route]} dot>
-              {t(`selena_demo.claimInsight.gate.routes.${insight.gate.route}`, insight.gate.route)}
-            </Badge>
-          </div>
-          {insight.gate.fired.length > 0 ? (
-            <ul className="flex flex-col gap-1">
-              {insight.gate.fired.map((rule) => (
-                <li key={rule.ruleId} className="flex items-start gap-2 text-sm">
-                  <Badge variant="muted" size="sm">{rule.ruleId}</Badge>
-                  <span>{t(firedRuleLabelKey(rule), rule.reasonCode)}</span>
+          <h2 className="text-lg font-semibold leading-snug" data-testid="selena-claim-headline">{headline}</h2>
+          {facts.length > 0 ? (
+            <ul className="flex flex-wrap gap-2">
+              {facts.map((fact) => (
+                <li key={fact.key} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs">
+                  <span className="text-muted-foreground">{t(fact.labelKey, fact.fallback)}</span>
+                  <span className="font-medium">{fact.value}</span>
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t('selena_demo.claimInsight.gate.noRules', 'No gate rule fired.')}</p>
-          )}
+          ) : null}
         </div>
-      ) : null}
-      {insight.gateFeedback && insight.gateFeedback.ruleIds.length > 0 ? (
-        <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-2 text-sm text-status-warning-text">
-          {t('selena_demo.claimInsight.gate.blocked', 'The gate blocked proposal attempt {attempt}: {rules}', {
-            attempt: insight.gateFeedback.attempt,
-            rules: insight.gateFeedback.ruleIds.map((ruleId) => t(`selena_demo.gate.rules.${ruleId}`, ruleId)).join('; '),
-          })}
-        </div>
-      ) : null}
+      </div>
+      <Button asChild variant="outline" size="sm">
+        <a href={`/backend/selena-demo/claims/${insight.claimId}`} data-testid="selena-claim-audit-link">
+          {t('selena_demo.claimInsight.openAudit', 'Agent traces and audit')}
+        </a>
+      </Button>
     </div>
   )
 }
 
-function EvidencePanel({ insight }: { insight: ClaimInsightResponse }) {
+const NEXT_STEP_COPY: Record<Exclude<NextStepKind, 'agents' | 'failed'>, { eyebrow: [string, string]; description: [string, string] }> = {
+  not_started: {
+    eyebrow: ['selena_demo.claimInsight.next.notStarted.eyebrow', 'Not started'],
+    description: ['selena_demo.claimInsight.next.notStarted.description', 'The claim was received; the AI process starts when the claim is submitted.'],
+  },
+  advisor: {
+    eyebrow: ['selena_demo.claimInsight.next.advisor.eyebrow', 'Waiting for the technical advisor'],
+    description: ['selena_demo.claimInsight.next.advisor.description', 'The rule gate needs a technical advisor to approve or reject the proposal.'],
+  },
+  quality_manager: {
+    eyebrow: ['selena_demo.claimInsight.next.qualityManager.eyebrow', 'Waiting for the quality manager'],
+    description: ['selena_demo.claimInsight.next.qualityManager.description', 'The rule gate needs the quality manager to approve or reject the proposal.'],
+  },
+  manual_review: {
+    eyebrow: ['selena_demo.claimInsight.next.manualReview.eyebrow', 'Waiting for a manual review'],
+    description: ['selena_demo.claimInsight.next.manualReview.description', 'The gate blocked the proposal twice, so a person decides the status.'],
+  },
+  remedy_review: {
+    eyebrow: ['selena_demo.claimInsight.next.remedyReview.eyebrow', 'Waiting for the quality manager'],
+    description: ['selena_demo.claimInsight.next.remedyReview.description', 'The proposed remedy needs quality manager approval before it is executed.'],
+  },
+  reply_approval: {
+    eyebrow: ['selena_demo.claimInsight.next.replyApproval.eyebrow', 'Waiting for reply approval'],
+    description: ['selena_demo.claimInsight.next.replyApproval.description', 'A person reviews the drafted customer reply and remedies before they are sent.'],
+  },
+  lot_alert: {
+    eyebrow: ['selena_demo.claimInsight.next.lotAlert.eyebrow', 'Waiting for the lot quality decision'],
+    description: ['selena_demo.claimInsight.next.lotAlert.description', 'The lot has an active quality alert, so closure waits for the QA decision.'],
+  },
+  person: {
+    eyebrow: ['selena_demo.claimInsight.next.person.eyebrow', 'Waiting for a person'],
+    description: ['selena_demo.claimInsight.next.person.description', 'The process is paused until someone completes the open task.'],
+  },
+  completed: {
+    eyebrow: ['selena_demo.claimInsight.next.completed.eyebrow', 'Completed'],
+    description: ['selena_demo.claimInsight.next.completed.description', 'The claim was handled end to end. Nothing left to do.'],
+  },
+  cancelled: {
+    eyebrow: ['selena_demo.claimInsight.next.cancelled.eyebrow', 'Cancelled'],
+    description: ['selena_demo.claimInsight.next.cancelled.description', 'The claim handling process was cancelled.'],
+  },
+}
+
+const NEXT_STEP_ACTION: Partial<Record<NextStepKind, [string, string]>> = {
+  advisor: ['selena_demo.claimInsight.next.openInbox', 'Open work inbox'],
+  quality_manager: ['selena_demo.claimInsight.next.openInbox', 'Open work inbox'],
+  manual_review: ['selena_demo.claimInsight.next.openInbox', 'Open work inbox'],
+  remedy_review: ['selena_demo.claimInsight.next.openInbox', 'Open work inbox'],
+  person: ['selena_demo.claimInsight.next.openInbox', 'Open work inbox'],
+  reply_approval: ['selena_demo.claimInsight.next.openCaseload', 'Open proposals to review'],
+  lot_alert: ['selena_demo.claimInsight.next.openLotAlerts', 'Open lot alerts'],
+}
+
+function agentsDescription(t: TranslateFn, agentId: string | null): React.ReactNode {
+  const text = agentId
+    ? t('selena_demo.claimInsight.next.agents.descriptionAgent', '{agent} is working on the claim. This page updates by itself.', {
+        agent: t(agentLabel(agentId).key, agentLabel(agentId).fallback),
+      })
+    : t('selena_demo.claimInsight.next.agents.description', 'The agents are working on the claim. This page updates by itself.')
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Spinner size="sm" />
+      {text}
+    </span>
+  )
+}
+
+function ClaimNextStep({ insight, retrying, onRetry }: { insight: ClaimInsightResponse; retrying: boolean; onRetry: () => void }) {
   const t = useT()
-  if (!insight.evidence) {
-    return <p className="text-sm text-muted-foreground">{t('selena_demo.claimInsight.evidence.empty', 'Evidence is being collected.')}</p>
+  const next = resolveNextStep(insight)
+  if (next.kind === 'failed') {
+    return (
+      <NextStepCallout
+        tone="error"
+        testId="selena-claim-step-failed"
+        eyebrow={t('selena_demo.claimInsight.retry.title', 'A processing step failed')}
+        description={t('selena_demo.claimInsight.retry.description', 'Usually the AI provider could not be reached. Retry runs the failed step again.')}
+        action={
+          <Button type="button" variant="outline" size="sm" disabled={retrying} onClick={onRetry}>
+            {retrying ? t('selena_demo.claimInsight.retry.running', 'Restarting…') : t('selena_demo.claimInsight.retry.action', 'Retry')}
+          </Button>
+        }
+      />
+    )
   }
-  const evidence = insight.evidence
+  if (next.kind === 'agents') {
+    return (
+      <NextStepCallout
+        tone="info"
+        testId="selena-claim-next-step"
+        eyebrow={t('selena_demo.claimInsight.next.agents.eyebrow', 'Waiting for the agents')}
+        description={agentsDescription(t, next.agentId)}
+      />
+    )
+  }
+  const copy = NEXT_STEP_COPY[next.kind]
+  const action = NEXT_STEP_ACTION[next.kind]
   return (
-    <div className="flex flex-col gap-3" data-testid="selena-claim-evidence">
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-        {buildEvidenceRows(evidence).map((row) => (
-          <React.Fragment key={row.key}>
-            <dt className="text-muted-foreground">{t(row.labelKey, row.fallback)}</dt>
-            <dd>{row.value}</dd>
-          </React.Fragment>
-        ))}
-      </dl>
-      {evidence.missingData.length > 0 ? (
-        <p className="text-xs text-status-warning-text">
-          {t('selena_demo.claimInsight.evidence.missing', 'Missing: {items}', { items: evidence.missingData.join(', ') })}
-        </p>
-      ) : null}
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-muted-foreground">{t('selena_demo.claimInsight.evidence.sources', 'Sources')}</span>
-        <ul className="flex flex-wrap gap-2">
-          {evidence.sources.map((source, index) => (
-            <li key={`${source.type}-${source.ref}-${index}`}>
-              {isNavigableSourceRef(source.ref) ? (
-                <Button asChild variant="link" size="sm" className="h-auto p-0">
-                  <a href={source.ref} target="_blank" rel="noreferrer">
-                    {t(`selena_demo.claimInsight.sourceTypes.${source.type}`, source.type)}
-                  </a>
-                </Button>
-              ) : (
-                <Badge variant="muted" size="sm" title={source.ref}>
-                  {t(`selena_demo.claimInsight.sourceTypes.${source.type}`, source.type)}: {displaySourceRef(source.type, source.ref)}
-                </Badge>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+    <NextStepCallout
+      tone={next.tone}
+      testId="selena-claim-next-step"
+      eyebrow={t(copy.eyebrow[0], copy.eyebrow[1])}
+      description={t(copy.description[0], copy.description[1])}
+      action={
+        action && next.href ? (
+          <Button asChild variant="outline" size="sm">
+            <a href={next.href}>
+              {t(action[0], action[1])}
+              <ExternalLink className="ml-1 size-3.5" aria-hidden />
+            </a>
+          </Button>
+        ) : undefined
+      }
+    />
   )
 }
 
-function EmailPanel({ insight }: { insight: ClaimInsightResponse }) {
-  const t = useT()
-  if (!insight.email) return null
+function ClaimInsightSkeleton({ label }: { label: string }) {
   return (
-    <div className="grid gap-3 md:grid-cols-2" data-testid="selena-claim-email">
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-muted-foreground">
-          {t('selena_demo.claimInsight.email.original', 'Original e-mail')}
-          {insight.email.language ? ` (${insight.email.language.toUpperCase()})` : ''}
-        </span>
-        {insight.email.subject ? <p className="text-sm font-medium">{insight.email.subject}</p> : null}
-        <p className="whitespace-pre-line text-sm">{insight.email.body}</p>
-      </div>
-      {insight.translationPl ? (
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-muted-foreground">{t('selena_demo.claimInsight.email.translation', 'Polish translation')}</span>
-          <p className="text-sm font-medium">{insight.translationPl.subject}</p>
-          <p className="whitespace-pre-line text-sm">{insight.translationPl.body}</p>
+    <Card className="mb-4" data-testid="selena-claim-insight-loading" aria-label={label}>
+      <CardContent className="flex flex-col gap-4 pt-6">
+        <div className="flex items-center gap-3">
+          <Skeleton shape="rect" className="size-10 rounded-lg" />
+          <div className="flex flex-1 flex-col gap-2">
+            <Skeleton shape="text" className="w-32" />
+            <Skeleton shape="text" className="w-2/3" />
+          </div>
         </div>
-      ) : null}
-    </div>
+        <Skeleton shape="rect" className="h-14 w-full" />
+        <Skeleton shape="rect" className="h-12 w-full" />
+      </CardContent>
+    </Card>
   )
-}
-
-function ReplyPanel({ insight }: { insight: ClaimInsightResponse }) {
-  const t = useT()
-  if (!insight.reply) return null
-  return (
-    <div className="flex flex-col gap-2" data-testid="selena-claim-reply">
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-medium text-muted-foreground">{t('selena_demo.claimInsight.reply.title', 'Customer reply')}</span>
-        {insight.replyStatus ? (
-          <Badge variant={insight.replyStatus === 'approved' ? 'success' : insight.replyStatus === 'rejected' ? 'error' : 'warning'} size="sm">
-            {t(`selena_demo.claimInsight.reply.status.${insight.replyStatus}`, insight.replyStatus)}
-          </Badge>
-        ) : null}
-      </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <div>
-          <p className="text-sm font-medium">{insight.reply.subject}</p>
-          <p className="whitespace-pre-line text-sm">{insight.reply.body}</p>
-        </div>
-        <div>
-          <p className="text-sm font-medium">{insight.reply.translationPl.subject}</p>
-          <p className="whitespace-pre-line text-sm">{insight.reply.translationPl.body}</p>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function displaySourceRef(type: string, ref: string): string {
-  return type === 'weather_mock' ? ref.replace(/^[^:]*:\s*/, '') : ref
 }
 
 type OrganizationMismatchBody = { code?: string; organizationId?: string }
@@ -288,47 +291,26 @@ export default function ClaimInsightWidget({ context }: InjectionWidgetComponent
   if (!claimId) return null
   if (switching) return <LoadingMessage label={t('selena_demo.claimInsight.switchingOrganization', 'This claim belongs to another company. Switching to it…')} />
   if (error) return <ErrorMessage label={error} />
-  if (!insight) return <LoadingMessage label={t('selena_demo.claimInsight.loading', 'Loading claim insight…')} />
+  if (!insight) return <ClaimInsightSkeleton label={t('selena_demo.claimInsight.loading', 'Loading claim insight…')} />
   if (!insight.workflow && !insight.email) return null
 
   return (
     <Card className="mb-4" data-testid="selena-claim-insight">
-      <CardHeader className="gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-base">{t('selena_demo.claimInsight.title', 'Claim handling (AI + gate)')}</CardTitle>
-          <Button asChild variant="outline" size="sm">
-            <a href={`/backend/selena-demo/claims/${claimId}`} data-testid="selena-claim-audit-link">
-              {t('selena_demo.claimInsight.openAudit', 'Agent traces and audit')}
-            </a>
-          </Button>
-        </div>
-        <MilestoneBar insight={insight} />
-        {insight.workflow?.status === 'FAILED' ? (
-          <Alert
-            status="error"
-            data-testid="selena-claim-step-failed"
-            action={
-              <Button type="button" variant="outline" size="sm" disabled={retrying} onClick={() => { void retryFailedStep() }}>
-                {retrying ? t('selena_demo.claimInsight.retry.running', 'Restarting…') : t('selena_demo.claimInsight.retry.action', 'Retry')}
-              </Button>
-            }
-          >
-            <AlertTitle>{t('selena_demo.claimInsight.retry.title', 'A processing step failed')}</AlertTitle>
-            <AlertDescription>{t('selena_demo.claimInsight.retry.description', 'Usually the AI provider could not be reached. Retry runs the failed step again.')}</AlertDescription>
-          </Alert>
-        ) : null}
+      <CardHeader className="gap-4">
+        <ClaimHero insight={insight} />
+        <ClaimNextStep insight={insight} retrying={retrying} onRetry={() => { void retryFailedStep() }} />
+        {insight.workflow ? <MilestoneStepper insight={insight} /> : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold">{t('selena_demo.claimInsight.gate.title', 'Proposal and gate')}</h3>
-            <GatePanel insight={insight} />
-          </section>
-          <section className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold">{t('selena_demo.claimInsight.evidence.title', 'Evidence')}</h3>
+        {insight.workflow ? (
+          <>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <DecisionCard insight={insight} />
+              <GatePanel insight={insight} />
+            </div>
             <EvidencePanel insight={insight} />
-          </section>
-        </div>
+          </>
+        ) : null}
         <ReplyPanel insight={insight} />
         <EmailPanel insight={insight} />
       </CardContent>

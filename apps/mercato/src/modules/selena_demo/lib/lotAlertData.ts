@@ -13,6 +13,8 @@ import { loadClusterClaims } from './lotAlerts'
 import { parseMilestonesReached } from './claimInsight'
 import { SELENA_LOT_ALERT_MILESTONES } from './lotAlertWorkflow'
 
+const AGENT_TRACE_HREF_PREFIX = '/backend/traces/'
+
 export type LotAlertClaimFact = {
   claimId: string
   claimNumber: string | null
@@ -142,6 +144,14 @@ export async function loadLotAlertView(em: EntityManager, tenantId: string, reco
         [tenantId, record.workflowInstanceId],
       )
     : null
+  const agentRunRows = record.workflowInstanceId
+    ? await queryRows<Record<string, unknown>>(
+        em,
+        `select id, agent_id, status, completed_at, latency_ms from agent_runs
+          where tenant_id = ? and workflow_instance_id = ? and deleted_at is null order by created_at asc limit 20`,
+        [tenantId, record.workflowInstanceId],
+      )
+    : []
   const evidence = lotQualityEvidenceSchema.safeParse(context?.qualityEvidence)
   const actions = lotQualityActionsSchema.safeParse(context?.lotActions)
   return {
@@ -173,5 +183,13 @@ export async function loadLotAlertView(em: EntityManager, tenantId: string, reco
     actions: actions.success ? actions.data : null,
     decisions: record.decisions,
     pendingTaskId: readStringColumn(taskRow, 'id'),
+    agentRuns: agentRunRows.map((row) => ({
+      runId: String(row.id),
+      agentId: readStringColumn(row, 'agent_id') ?? 'agent',
+      status: readStringColumn(row, 'status') ?? 'unknown',
+      completedAt: readStringColumn(row, 'completed_at'),
+      latencyMs: row.latency_ms === null || row.latency_ms === undefined ? null : Number(row.latency_ms),
+      href: `${AGENT_TRACE_HREF_PREFIX}${String(row.id)}`,
+    })),
   }
 }

@@ -2,14 +2,18 @@
 
 import * as React from 'react'
 import { Page, PageHeader, PageBody } from '@open-mercato/ui/backend/Page'
-import { Card, CardContent, CardHeader, CardTitle } from '@open-mercato/ui/primitives/card'
-import { Badge, type BadgeVariant } from '@open-mercato/ui/primitives/badge'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { ErrorMessage, LoadingMessage, RecordNotFoundState } from '@open-mercato/ui/backend/detail'
 import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
 import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
+import { ArrowLeft, History, Sparkles } from 'lucide-react'
 import type { SelenaAuditEntry, SelenaTraceSummary } from '../../../../data/validators'
+import { StorySection } from '../../../../components/StorySection'
+import { AuditSummaryStrip } from '../../../../components/audit/AuditSummaryStrip'
+import { AgentRunFeed } from '../../../../components/audit/AgentRunFeed'
+import { DecisionTimeline } from '../../../../components/audit/DecisionTimeline'
+import { summarizeAudit } from '../../../../components/audit/auditPresentation'
 
 type ClaimAudit = { claimId: string; claimNumber: string | null; entries: SelenaAuditEntry[] }
 
@@ -18,19 +22,6 @@ type LoadState =
   | { kind: 'error' }
   | { kind: 'not_found' }
   | { kind: 'ready'; audit: ClaimAudit; traces: SelenaTraceSummary }
-
-const KIND_VARIANT: Record<SelenaAuditEntry['kind'], BadgeVariant> = {
-  agent_run: 'info',
-  gate: 'warning',
-  human_decision: 'success',
-  proposal_disposition: 'neutral',
-  command: 'muted',
-}
-
-function formatLatency(ms: number | null): string {
-  if (ms === null) return '—'
-  return ms >= 1000 ? `${Math.round(ms / 100) / 10} s` : `${ms} ms`
-}
 
 export default function SelenaClaimAuditPage({ params }: { params?: { id?: string } }) {
   const t = useT()
@@ -72,6 +63,7 @@ export default function SelenaClaimAuditPage({ params }: { params?: { id?: strin
   }
 
   const { audit, traces } = state
+  const summary = summarizeAudit(audit.entries, traces.runs)
   return (
     <Page>
       <PageHeader
@@ -79,61 +71,36 @@ export default function SelenaClaimAuditPage({ params }: { params?: { id?: strin
         description={t('selena_demo.claimAudit.description', 'Who decided what and when: agent runs, rule gate, human decisions and the commands that changed the claim.')}
         actions={(
           <Button asChild variant="outline">
-            <a href={`/backend/warranty_claims/${audit.claimId}`}>{t('selena_demo.claimAudit.backToClaim', 'Back to claim')}</a>
+            <a href={`/backend/warranty_claims/${audit.claimId}`}>
+              <ArrowLeft className="size-4" aria-hidden />
+              {t('selena_demo.claimAudit.backToClaim', 'Back to claim')}
+            </a>
           </Button>
         )}
       />
       <PageBody>
         <div className="flex flex-col gap-4">
-          <Card data-testid="selena-claim-traces">
-            <CardHeader>
-              <CardTitle className="text-base">{t('selena_demo.claimAudit.traces', 'What the agents did')}</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3 text-sm">
-              {traces.runs.length === 0 ? <p className="text-muted-foreground">{t('selena_demo.claimAudit.noRuns', 'No agent runs yet.')}</p> : null}
-              {traces.runs.map((run) => (
-                <div key={run.runId} className="flex flex-col gap-1 border-b border-border pb-3 last:border-b-0 last:pb-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{t(`selena_demo.agents.${run.agentId.replace('selena_demo.', '')}`, run.agentId)}</span>
-                    <Badge variant={run.status === 'completed' ? 'success' : run.status === 'failed' ? 'error' : 'info'}>{run.status}</Badge>
-                    <span className="text-muted-foreground">{formatLatency(run.latencyMs)}</span>
-                    {run.tokens !== null ? <span className="text-muted-foreground">{t('selena_demo.claimAudit.tokens', '{tokens} tokens', { tokens: run.tokens })}</span> : null}
-                    <Button asChild variant="link" size="sm">
-                      <a href={run.href}>{t('selena_demo.claimAudit.openTrace', 'Open trace')}</a>
-                    </Button>
-                  </div>
-                  <p>
-                    {run.checked.length > 0
-                      ? t('selena_demo.claimAudit.checked', 'Checked: {tools}', { tools: run.checked.join(', ') })
-                      : t('selena_demo.claimAudit.checkedNothing', 'Used no tools.')}
-                  </p>
-                  {run.proposed ? <p className="text-muted-foreground">{t('selena_demo.claimAudit.proposed', 'Proposed: {proposal}', { proposal: run.proposed })}</p> : null}
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-          <Card data-testid="selena-claim-audit">
-            <CardHeader>
-              <CardTitle className="text-base">{t('selena_demo.claimAudit.timeline', 'Decision timeline')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ol className="flex flex-col gap-3 text-sm">
-                {audit.entries.map((entry, index) => (
-                  <li key={`${entry.at}-${index}`} className="flex flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-muted-foreground">{new Date(entry.at).toLocaleString()}</span>
-                      <Badge variant={KIND_VARIANT[entry.kind]}>{t(`selena_demo.claimAudit.kinds.${entry.kind}`, entry.kind)}</Badge>
-                      {entry.href ? (
-                        <Button asChild variant="link" size="sm"><a href={entry.href}>{entry.title}</a></Button>
-                      ) : <span className="font-medium">{entry.title}</span>}
-                      {entry.actor ? <span className="text-muted-foreground">{entry.actor}</span> : null}
-                    </div>
-                    {entry.detail ? <p className="text-muted-foreground">{entry.detail}</p> : null}
-                  </li>
-                ))}
-              </ol>
-            </CardContent>
-          </Card>
+          <AuditSummaryStrip summary={summary} />
+          <div className="grid gap-4 xl:grid-cols-5">
+            <StorySection
+              testId="selena-claim-traces"
+              className="xl:col-span-2"
+              icon={<Sparkles className="size-4" aria-hidden />}
+              title={t('selena_demo.claimAudit.traces', 'What the agents did')}
+              description={t('selena_demo.claimAudit.tracesHint', 'Each agent run with the data it looked up and what it proposed.')}
+            >
+              <AgentRunFeed runs={traces.runs} />
+            </StorySection>
+            <StorySection
+              testId="selena-claim-audit"
+              className="xl:col-span-3"
+              icon={<History className="size-4" aria-hidden />}
+              title={t('selena_demo.claimAudit.timeline', 'Decision timeline')}
+              description={t('selena_demo.claimAudit.timelineHint', 'Everything that happened to the claim, oldest first.')}
+            >
+              <DecisionTimeline entries={audit.entries} />
+            </StorySection>
+          </div>
         </div>
       </PageBody>
     </Page>

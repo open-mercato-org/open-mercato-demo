@@ -85,7 +85,7 @@ export const selenaInboundEmailResponseSchema = z.object({
 
 export type SelenaInboundEmailResponse = z.infer<typeof selenaInboundEmailResponseSchema>
 
-export const SELENA_INBOX_STATUSES = ['not_sent', 'in_progress', 'waiting_for_me', 'closed'] as const
+export const SELENA_INBOX_STATUSES = ['not_sent', 'in_progress', 'waiting_for_me', 'waiting_for_person', 'closed'] as const
 
 export const selenaInboxStatusSchema = z.enum(SELENA_INBOX_STATUSES)
 
@@ -612,6 +612,14 @@ export const selenaLotAlertViewSchema = z.object({
   actions: lotQualityActionsSchema.nullable(),
   decisions: z.record(z.string(), z.enum(['approve', 'reject'])).nullable(),
   pendingTaskId: z.string().nullable(),
+  agentRuns: z.array(z.object({
+    runId: z.string(),
+    agentId: z.string(),
+    status: z.string(),
+    completedAt: z.string().nullable(),
+    latencyMs: z.number().nullable(),
+    href: z.string(),
+  })).default([]),
 })
 
 export type SelenaLotAlertView = z.infer<typeof selenaLotAlertViewSchema>
@@ -636,6 +644,23 @@ export const selenaAuditEntrySchema = z.object({
   detail: z.string().nullable(),
   actor: z.string().nullable(),
   href: z.string().nullable(),
+  runId: z.string().nullable().optional(),
+  agentId: z.string().nullable().optional(),
+  toolNames: z.array(z.string()).optional(),
+  status: z.string().nullable().optional(),
+  model: z.string().nullable().optional(),
+  durationMs: z.number().nullable().optional(),
+  tokens: z.number().nullable().optional(),
+  ruleIds: z.array(z.string()).optional(),
+  route: z.string().nullable().optional(),
+  gateScope: z.enum(['claim', 'remedy']).nullable().optional(),
+  taskName: z.string().nullable().optional(),
+  taskStatus: z.string().nullable().optional(),
+  formData: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).nullable().optional(),
+  commandId: z.string().nullable().optional(),
+  disposition: z.string().nullable().optional(),
+  proposedKey: z.string().nullable().optional(),
+  proposedValue: z.string().nullable().optional(),
 })
 
 export type SelenaAuditEntry = z.infer<typeof selenaAuditEntrySchema>
@@ -657,6 +682,11 @@ export const selenaTraceSummarySchema = z.object({
     checked: z.array(z.string()),
     proposed: z.string().nullable(),
     href: z.string(),
+    completedAt: z.string().nullable().optional(),
+    model: z.string().nullable().optional(),
+    toolCallCount: z.number().int().optional(),
+    proposedKey: z.string().nullable().optional(),
+    proposedValue: z.string().nullable().optional(),
   })),
 })
 
@@ -674,6 +704,7 @@ export const selenaDashboardSchema = z.object({
   goodwillSalesValue: z.number(),
   currency: z.string(),
   byStatus: z.array(z.object({ status: z.string(), count: z.number().int() })),
+  byCountry: z.array(z.object({ country: z.string(), count: z.number().int() })),
 })
 
 export type SelenaDashboard = z.infer<typeof selenaDashboardSchema>

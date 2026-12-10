@@ -6,7 +6,7 @@ import type { OpenApiRouteDoc } from '@open-mercato/shared/lib/openapi'
 import { createLogger } from '@open-mercato/shared/lib/logger'
 import { reportError } from '@open-mercato/telemetry'
 import { selenaInboxResponseSchema } from '../../data/validators'
-import { findClaimIdsWaitingForUser, listSelenaInbox } from '../../lib/inbox'
+import { findClaimIdsWaitingForUser, findClaimIdsWithOpenTasks, listSelenaInbox } from '../../lib/inbox'
 import { isSelenaDemoTenant, resolveSelenaRouteContext } from '../../lib/routeContext'
 
 const logger = createLogger('selena_demo').child({ component: 'inbox' })
@@ -23,7 +23,8 @@ export async function GET(req: Request) {
     if (!demoTenant) return NextResponse.json({ items: [], demoTenant })
     const roles = Array.isArray(context.auth.roles) ? context.auth.roles.filter((role): role is string => typeof role === 'string') : []
     const waiting = await findClaimIdsWaitingForUser(context.em, context.tenantId, context.userId, roles)
-    const items = await listSelenaInbox(context.em, context.tenantId, waiting)
+    const openTasks = await findClaimIdsWithOpenTasks(context.em, context.tenantId)
+    const items = await listSelenaInbox(context.em, context.tenantId, waiting, openTasks)
     return NextResponse.json({ items, demoTenant })
   } catch (err) {
     if (isCrudHttpError(err)) return NextResponse.json(translateCrudErrorBody(err.body, translate), { status: err.status })

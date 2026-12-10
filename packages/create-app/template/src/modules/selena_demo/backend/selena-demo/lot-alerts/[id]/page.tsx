@@ -1,36 +1,262 @@
 "use client"
 
 import * as React from 'react'
-import { Page, PageHeader, PageBody } from '@open-mercato/ui/backend/Page'
-import { Card, CardContent, CardHeader, CardTitle } from '@open-mercato/ui/primitives/card'
-import { Badge } from '@open-mercato/ui/primitives/badge'
+import { Bot, ExternalLink, Package, ShieldAlert, ShieldCheck, Thermometer } from 'lucide-react'
+import { Page, PageBody } from '@open-mercato/ui/backend/Page'
 import { Button } from '@open-mercato/ui/primitives/button'
+import { StepIndicator, type StepIndicatorStep } from '@open-mercato/ui/primitives/step-indicator'
 import { ErrorMessage, LoadingMessage, RecordNotFoundState } from '@open-mercato/ui/backend/detail'
 import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
 import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
-import type { SelenaLotAlertView } from '../../../../data/validators'
+import { LOT_ALERT_DECISION_KEYS, type SelenaLotAlertView } from '../../../../data/validators'
 import { countryFlag } from '../../../../lib/flags'
+import { SelenaStatusBadge } from '../../../../components/SelenaStatusBadge'
+import { StorySection } from '../../../../components/StorySection'
+import { NextStepCallout, type NextStepTone } from '../../../../components/NextStepCallout'
+import { useSelenaFormatters } from '../../../../components/useSelenaFormatters'
+import { agentLabel, formatElapsed } from '../../../../components/labels'
+import { CountryChip, alertBadgeValue, type Translate } from '../../../../components/lot-alert/lotAlertUi'
+import { LotAlertProposals } from '../../../../components/lot-alert/LotAlertProposals'
 
 type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'not_found' } | { kind: 'ready'; view: SelenaLotAlertView }
 
-function Section({ title, children, testId }: { title: string; children: React.ReactNode; testId?: string }) {
+function isExecuted(view: SelenaLotAlertView): boolean {
+  return view.milestones.some((milestone) => milestone.key === 'execution' && milestone.reached)
+}
+
+function holdCountries(view: SelenaLotAlertView): string[] {
+  const fromLocations = (view.actions?.lotBlock.locations ?? [])
+    .map((location) => location.country)
+    .filter((country): country is string => Boolean(country))
+  const source = fromLocations.length > 0 ? fromLocations : view.countries.map((entry) => entry.country)
+  return Array.from(new Set(source))
+}
+
+function nextStep(view: SelenaLotAlertView, t: Translate): { tone: NextStepTone; eyebrow: string; description: string; showTask: boolean } {
+  if (isExecuted(view)) {
+    const blocked = view.decisions?.lotBlock === 'approve'
+    return {
+      tone: 'success',
+      eyebrow: t('selena_demo.lotAlert.next.doneEyebrow', 'Done'),
+      description: blocked
+        ? t('selena_demo.lotAlert.next.doneBlocked', 'Lot on hold in {countries}; claims released.', { countries: holdCountries(view).join(', ') })
+        : t('selena_demo.lotAlert.next.doneNotBlocked', 'Decisions applied; claims released.'),
+      showTask: false,
+    }
+  }
+  if (view.pendingTaskId) {
+    const pending = LOT_ALERT_DECISION_KEYS.filter((key) => !view.decisions?.[key]).length || LOT_ALERT_DECISION_KEYS.length
+    return {
+      tone: 'warning',
+      eyebrow: t('selena_demo.lotAlert.next.waitingEyebrow', 'Next step'),
+      description: t('selena_demo.lotAlert.next.waiting', 'Waiting for the quality manager to decide {count} proposals', { count: pending }),
+      showTask: true,
+    }
+  }
+  const eyebrow = t('selena_demo.lotAlert.next.workingEyebrow', 'Agents working')
+  if (view.status === 'decided') {
+    return { tone: 'info', eyebrow, description: t('selena_demo.lotAlert.next.executing', 'Executing the approved actions…'), showTask: false }
+  }
+  if (!view.evidence) {
+    return { tone: 'info', eyebrow, description: t('selena_demo.lotAlert.next.researching', 'The lot quality researcher is summarising the linked claims…'), showTask: false }
+  }
+  if (!view.actions) {
+    return { tone: 'info', eyebrow, description: t('selena_demo.lotAlert.next.proposing', 'The actions agent is preparing proposals…'), showTask: false }
+  }
+  return { tone: 'info', eyebrow, description: t('selena_demo.lotAlert.next.preparingTask', 'Preparing the quality manager decision task…'), showTask: false }
+}
+
+function milestoneSteps(view: SelenaLotAlertView, t: Translate): StepIndicatorStep[] {
+  const ordered = [...view.milestones].sort((left, right) => left.order - right.order)
+  const firstOpen = ordered.findIndex((milestone) => !milestone.reached)
+  return ordered.map((milestone, index) => ({
+    id: milestone.key,
+    label: t(`selena_demo.lotAlert.milestones.${milestone.key}`, milestone.label),
+    status: milestone.reached ? 'complete' : index === firstOpen ? 'current' : 'pending',
+  }))
+}
+
+function Hero({ view }: { view: SelenaLotAlertView }) {
+  const t = useT()
+  const { formatRelative, formatDateTime } = useSelenaFormatters()
+  const active = view.status === 'active'
+  const Icon = active ? ShieldAlert : ShieldCheck
+  const tileClass = active
+    ? 'border-status-warning-border bg-status-warning-bg text-status-warning-icon'
+    : 'border-status-success-border bg-status-success-bg text-status-success-icon'
   return (
-    <Card data-testid={testId}>
-      <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 text-sm">{children}</CardContent>
-    </Card>
+    <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border bg-card p-5" data-testid="selena-lot-alert-hero">
+      <div className="flex min-w-0 flex-1 items-start gap-4">
+        <span className={`flex size-12 shrink-0 items-center justify-center rounded-xl border ${tileClass}`}>
+          <Icon className="size-6" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {t('selena_demo.lotAlert.title', 'Lot quality alert')}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-mono text-2xl font-semibold leading-tight">{view.lotNumber}</h1>
+            <SelenaStatusBadge kind="alert" value={alertBadgeValue(view.status)} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {view.sku ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium" data-testid="selena-lot-alert-sku">
+                <Package className="size-3.5 text-muted-foreground" aria-hidden />
+                <span className="font-mono">{view.sku}</span>
+              </span>
+            ) : null}
+            {view.countries.map((entry) => <CountryChip key={entry.country} country={entry.country} count={entry.claims} />)}
+            <span className="text-xs text-muted-foreground" title={formatDateTime(view.detectedAt) ?? undefined}>
+              {t('selena_demo.lotAlerts.detectedRelative', 'Detected {when}', { when: formatRelative(view.detectedAt) ?? '—' })}
+            </span>
+          </div>
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            {t('selena_demo.lotAlert.description', 'Claims on this lot came from several countries in a short time. Agents prepared a summary and proposed actions; the quality manager approves each one separately.')}
+          </p>
+        </div>
+      </div>
+      {view.workflow ? (
+        <Button asChild variant="outline" size="sm">
+          <a href={`/backend/instances/${view.workflow.instanceId}`} data-testid="selena-lot-alert-workflow">
+            <ExternalLink className="size-4" aria-hidden />
+            {t('selena_demo.lotAlert.openWorkflow', 'Open workflow instance')}
+          </a>
+        </Button>
+      ) : null}
+    </div>
   )
 }
 
-function DecisionBadge({ value }: { value: 'approve' | 'reject' | undefined }) {
+function LinkedClaims({ view }: { view: SelenaLotAlertView }) {
   const t = useT()
-  if (!value) return <Badge variant="neutral">{t('selena_demo.lotAlert.decision.pending', 'Awaiting QA decision')}</Badge>
-  return value === 'approve'
-    ? <Badge variant="success" dot>{t('selena_demo.lotAlert.decision.approve', 'Approved')}</Badge>
-    : <Badge variant="error" dot>{t('selena_demo.lotAlert.decision.reject', 'Rejected')}</Badge>
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-border text-left text-xs text-muted-foreground">
+            <th className="py-2 pr-3 font-medium">{t('selena_demo.lotAlert.claimsTable.country', 'Country')}</th>
+            <th className="py-2 pr-3 font-medium">{t('selena_demo.lotAlert.claimsTable.claim', 'Claim')}</th>
+            <th className="py-2 pr-3 font-medium">{t('selena_demo.lotAlert.claimsTable.customer', 'Customer')}</th>
+            <th className="py-2 font-medium">{t('selena_demo.lotAlerts.columns.status', 'Status')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {view.claims.map((claim) => (
+            <tr key={claim.claimId} className="border-b border-border last:border-b-0" data-testid="selena-lot-alert-claim">
+              <td className="py-2.5 pr-3">
+                {claim.country ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden>{countryFlag(claim.country)}</span>
+                    <span className="font-medium">{claim.country}</span>
+                  </span>
+                ) : '—'}
+              </td>
+              <td className="py-2.5 pr-3">
+                <a href={`/backend/warranty_claims/${claim.claimId}`} className="font-mono text-primary hover:underline">
+                  {claim.claimNumber ?? claim.claimId}
+                </a>
+              </td>
+              <td className="py-2.5 pr-3">{claim.customerName ?? '—'}</td>
+              <td className="py-2.5"><SelenaStatusBadge kind="claim" value={claim.status} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="space-y-0.5 rounded-md bg-muted/40 px-3 py-2">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm font-semibold">{value}</dd>
+    </div>
+  )
+}
+
+function AgentFindings({ view }: { view: SelenaLotAlertView }) {
+  const t = useT()
+  const { formatDate } = useSelenaFormatters()
+  const evidence = view.evidence
+  const runs = view.agentRuns ?? []
+  if (!evidence) {
+    return <p className="text-sm text-muted-foreground">{t('selena_demo.lotAlert.summaryPending', 'The researcher agent is still working.')}</p>
+  }
+  const facts: Array<{ key: string; label: string; value: string }> = [
+    { key: 'claims', label: t('selena_demo.lotAlerts.columns.claims', 'Claims'), value: String(evidence.claimCount) },
+    { key: 'countries', label: t('selena_demo.lotAlerts.columns.countries', 'Countries'), value: String(evidence.countries.length) },
+  ]
+  if (evidence.productionDate) {
+    facts.push({ key: 'produced', label: t('selena_demo.lotAlert.facts.produced', 'Produced'), value: formatDate(evidence.productionDate) ?? evidence.productionDate })
+  }
+  if (evidence.lotAgeDays !== null) {
+    facts.push({ key: 'age', label: t('selena_demo.lotAlert.facts.lotAge', 'Lot age'), value: t('selena_demo.lotAlert.facts.days', '{days} days', { days: evidence.lotAgeDays }) })
+  }
+  if (evidence.productTempRange) {
+    facts.push({
+      key: 'range',
+      label: t('selena_demo.lotAlert.facts.tempRange', 'Product range'),
+      value: t('selena_demo.lotAlert.facts.tempRangeValue', '{min} to {max} °C', { min: evidence.productTempRange.minC, max: evidence.productTempRange.maxC }),
+    })
+  }
+  const withinRangeClass = evidence.allWithinProductRange
+    ? 'border-status-info-border bg-status-info-bg text-status-info-text'
+    : 'border-status-warning-border bg-status-warning-bg text-status-warning-text'
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {facts.map((fact) => <Fact key={fact.key} label={fact.label} value={fact.value} />)}
+      </dl>
+      <blockquote className="whitespace-pre-line border-l-2 border-border pl-3">{evidence.summaryPl}</blockquote>
+      {evidence.symptoms.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {evidence.symptoms.map((symptom) => (
+            <span key={symptom} className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">{symptom}</span>
+          ))}
+        </div>
+      ) : null}
+      <div className={`flex items-start gap-2 rounded-md border px-3 py-2 ${withinRangeClass}`}>
+        <Thermometer className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <div className="space-y-1">
+          <p>
+            {evidence.allWithinProductRange
+              ? t('selena_demo.lotAlert.withinRange', 'All installations were within the product temperature range — this points to the lot, not to application errors.')
+              : t('selena_demo.lotAlert.notWithinRange', 'Some installations were outside the product temperature range.')}
+          </p>
+          {evidence.temperatures.some((entry) => entry.ambientTempC !== null) ? (
+            <p className="text-xs">
+              {evidence.temperatures
+                .filter((entry) => entry.ambientTempC !== null)
+                .map((entry) => `${entry.city ?? '—'} ${entry.ambientTempC} °C`)
+                .join(' · ')}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      {runs.length > 0 ? (
+        <ul className="flex flex-col gap-2 border-t border-border pt-3" data-testid="selena-lot-alert-agent-runs">
+          {runs.map((run) => {
+            const label = agentLabel(run.agentId)
+            const elapsed = formatElapsed(run.latencyMs)
+            return (
+              <li key={run.runId} className="flex flex-wrap items-center gap-2">
+                <Bot className="size-4 text-muted-foreground" aria-hidden />
+                <span className="font-medium">{t(label.key, label.fallback)}</span>
+                <SelenaStatusBadge kind="run" value={run.status} />
+                {elapsed ? <span className="text-xs tabular-nums text-muted-foreground">{elapsed}</span> : null}
+                <a href={run.href} className="ml-auto inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                  {t('selena_demo.lotAlert.viewTrace', 'View trace')}
+                  <ExternalLink className="size-3" aria-hidden />
+                </a>
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+    </div>
+  )
 }
 
 export default function SelenaLotAlertPage({ params }: { params?: { id?: string } }) {
@@ -74,119 +300,75 @@ export default function SelenaLotAlertPage({ params }: { params?: { id?: string 
   }
 
   const { view } = state
-  const decisions = view.decisions ?? {}
+  const step = nextStep(view, t)
   return (
     <Page>
-      <PageHeader
-        title={t('selena_demo.lotAlert.heading', 'Lot {lot}', { lot: view.lotNumber })}
-        description={t('selena_demo.lotAlert.description', 'Claims on this lot came from several countries in a short time. Agents prepared a summary and proposed actions; the quality manager approves each one separately.')}
-        actions={view.pendingTaskId ? (
-          <Button asChild>
-            <a href={`/backend/tasks/${view.pendingTaskId}`} data-testid="selena-lot-alert-task">
-              {t('selena_demo.lotAlert.openTask', 'Open QA decision task')}
-            </a>
-          </Button>
-        ) : undefined}
-      />
       <PageBody>
         <div className="flex flex-col gap-4" data-testid="selena-lot-alert">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={view.status === 'active' ? 'warning' : 'success'} dot>
-              {t(`selena_demo.lotAlert.status.${view.status}`, view.status)}
-            </Badge>
-            {view.sku ? <Badge variant="outline">{view.sku}</Badge> : null}
-            {view.countries.map((entry) => (
-              <Badge key={entry.country} variant="muted">{`${countryFlag(entry.country)} ${entry.country} · ${entry.claims}`}</Badge>
-            ))}
+          <Hero view={view} />
+          <NextStepCallout
+            tone={step.tone}
+            eyebrow={step.eyebrow}
+            description={step.description}
+            testId="selena-lot-alert-next-step"
+            action={step.showTask && view.pendingTaskId ? (
+              <Button asChild size="sm">
+                <a href={`/backend/tasks/${view.pendingTaskId}`} data-testid="selena-lot-alert-task">
+                  {t('selena_demo.lotAlert.openTask', 'Open QA decision task')}
+                </a>
+              </Button>
+            ) : undefined}
+          />
+          <div className="overflow-x-auto rounded-xl border border-border bg-card px-5 py-4">
+            <StepIndicator steps={milestoneSteps(view, t)} data-testid="selena-lot-alert-milestones" />
           </div>
-          <ol className="flex flex-wrap items-center gap-2" data-testid="selena-lot-alert-milestones">
-            {view.milestones.map((milestone) => (
-              <li key={milestone.key}>
-                <Badge variant={milestone.reached ? 'success' : 'neutral'} dot>
-                  {t(`selena_demo.lotAlert.milestones.${milestone.key}`, milestone.label)}
-                </Badge>
-              </li>
-            ))}
-          </ol>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Section title={t('selena_demo.lotAlert.claims', 'Linked claims')}>
-              <ul className="flex flex-col gap-2">
-                {view.claims.map((claim) => (
-                  <li key={claim.claimId} className="flex flex-wrap items-center justify-between gap-2">
-                    <Button asChild variant="link" size="sm">
-                      <a href={`/backend/warranty_claims/${claim.claimId}`}>
-                        {`${claim.country ? countryFlag(claim.country) : ''} ${claim.claimNumber ?? claim.claimId}`}
-                      </a>
-                    </Button>
-                    <span className="text-muted-foreground">{claim.customerName ?? ''}</span>
-                    <Badge variant="outline">{t(`warranty_claims.status.${claim.status}`, claim.status)}</Badge>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-            <Section title={t('selena_demo.lotAlert.lotStatus', 'Lot status in warehouses')}>
-              <ul className="flex flex-col gap-1">
+          <StorySection
+            step={1}
+            testId="selena-lot-alert-claims"
+            title={t('selena_demo.lotAlert.claims', 'Linked claims')}
+            description={t('selena_demo.lotAlert.sections.claimsDescription', 'Claims on the same production lot that opened this alert.')}
+          >
+            <LinkedClaims view={view} />
+          </StorySection>
+          <StorySection
+            step={2}
+            testId="selena-lot-alert-summary"
+            title={t('selena_demo.lotAlert.sections.findings', 'What the agents found')}
+            description={t('selena_demo.lotAlert.sections.findingsDescription', 'The lot quality researcher read every linked claim, the lot and the installation weather.')}
+          >
+            <AgentFindings view={view} />
+          </StorySection>
+          <StorySection
+            step={3}
+            testId="selena-lot-alert-proposals"
+            title={t('selena_demo.lotAlert.sections.proposals', 'Proposals')}
+            description={t('selena_demo.lotAlert.sections.proposalsDescription', 'The actions agent proposed three steps; the quality manager decides each one in a single task.')}
+          >
+            {view.actions ? (
+              <LotAlertProposals actions={view.actions} decisions={view.decisions} />
+            ) : (
+              <p className="text-sm text-muted-foreground">{t('selena_demo.lotAlert.proposalsPending', 'The actions agent has not proposed anything yet.')}</p>
+            )}
+          </StorySection>
+          <StorySection
+            step={4}
+            testId="selena-lot-alert-stock"
+            title={t('selena_demo.lotAlert.sections.stock', 'Stock per warehouse')}
+            description={t('selena_demo.lotAlert.sections.stockDescription', 'Status of this lot in each country warehouse.')}
+          >
+            {view.lotStatuses.length > 0 ? (
+              <ul className="flex flex-col divide-y divide-border text-sm">
                 {view.lotStatuses.map((entry, index) => (
-                  <li key={`${entry.organizationName ?? 'org'}-${index}`} className="flex items-center justify-between gap-2">
-                    <span>{entry.organizationName ?? '—'}</span>
-                    <Badge variant={entry.status === 'hold' ? 'error' : 'neutral'}>{entry.status ?? '—'}</Badge>
+                  <li key={`${entry.organizationName ?? 'org'}-${index}`} className="flex items-center justify-between gap-2 py-2.5">
+                    <span className="font-medium">{entry.organizationName ?? '—'}</span>
+                    <SelenaStatusBadge kind="lot" value={entry.status} />
                   </li>
                 ))}
               </ul>
-            </Section>
-          </div>
-          <Section title={t('selena_demo.lotAlert.summary', 'Researcher summary')} testId="selena-lot-alert-summary">
-            {view.evidence ? (
-              <>
-                <p className="whitespace-pre-line">{view.evidence.summaryPl}</p>
-                {view.evidence.symptoms.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {view.evidence.symptoms.map((symptom) => <Badge key={symptom} variant="muted">{symptom}</Badge>)}
-                  </div>
-                ) : null}
-                <p className="text-muted-foreground">
-                  {view.evidence.allWithinProductRange
-                    ? t('selena_demo.lotAlert.withinRange', 'All installations were within the product temperature range — this points to the lot, not to application errors.')
-                    : t('selena_demo.lotAlert.notWithinRange', 'Some installations were outside the product temperature range.')}
-                </p>
-              </>
-            ) : <p className="text-muted-foreground">{t('selena_demo.lotAlert.summaryPending', 'The researcher agent is still working.')}</p>}
-          </Section>
-          {view.actions ? (
-            <div className="grid gap-4 lg:grid-cols-3">
-              <Section title={t('selena_demo.lotAlert.actions.block', 'Lot block proposal')} testId="selena-lot-alert-block">
-                <DecisionBadge value={decisions.lotBlock} />
-                <p>{view.actions.lotBlock.reason}</p>
-                <ul className="flex flex-col gap-1 text-muted-foreground">
-                  {view.actions.lotBlock.locations.map((location) => (
-                    <li key={`${location.warehouseCode}-${location.city ?? ''}`}>
-                      {[location.country ? countryFlag(location.country) : null, location.warehouseCode, location.city, location.quantity !== null ? `× ${location.quantity}` : null].filter(Boolean).join(' ')}
-                    </li>
-                  ))}
-                </ul>
-              </Section>
-              <Section title={t('selena_demo.lotAlert.actions.summary', 'Quality summary (PL/EN)')} testId="selena-lot-alert-quality-summary">
-                <DecisionBadge value={decisions.qualitySummary} />
-                <p className="font-medium">{view.actions.qualitySummary.titlePl}</p>
-                <p className="whitespace-pre-line">{view.actions.qualitySummary.summaryPl}</p>
-                <p className="font-medium">{view.actions.qualitySummary.titleEn}</p>
-                <p className="whitespace-pre-line text-muted-foreground">{view.actions.qualitySummary.summaryEn}</p>
-              </Section>
-              <Section title={t('selena_demo.lotAlert.actions.lab', 'Lab analysis task')} testId="selena-lot-alert-lab">
-                <DecisionBadge value={decisions.labTask} />
-                <p className="font-medium">{view.actions.labTask.title}</p>
-                <p>{view.actions.labTask.description}</p>
-                <p className="text-muted-foreground">
-                  {t('selena_demo.lotAlert.labDue', '{role}, due {date}', { role: view.actions.labTask.assigneeRole, date: view.actions.labTask.dueDate })}
-                </p>
-              </Section>
-            </div>
-          ) : null}
-          {view.workflow ? (
-            <Button asChild variant="link" size="sm">
-              <a href={`/backend/instances/${view.workflow.instanceId}`}>{t('selena_demo.lotAlert.openWorkflow', 'Open workflow instance')}</a>
-            </Button>
-          ) : null}
+            ) : (
+              <p className="text-sm text-muted-foreground">{t('selena_demo.lotAlert.stockEmpty', 'No warehouse holds this lot.')}</p>
+            )}
+          </StorySection>
         </div>
       </PageBody>
     </Page>
