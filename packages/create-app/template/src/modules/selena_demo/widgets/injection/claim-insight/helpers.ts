@@ -126,15 +126,27 @@ export function ruleEffectVariant(effect: GateRuleResult['effect']): StatusBadge
   return RULE_EFFECT_VARIANT[effect] ?? 'neutral'
 }
 
-export type MilestoneState = 'reached' | 'current' | 'pending' | 'failed'
+export type MilestoneState = 'reached' | 'current' | 'waiting' | 'pending' | 'failed'
 
-export function milestoneStates(insight: Pick<ClaimInsightResponse, 'milestones' | 'workflow'>): MilestoneState[] {
+const HUMAN_KINDS: ReadonlySet<NextStepKind> = new Set<NextStepKind>([
+  'advisor',
+  'quality_manager',
+  'manual_review',
+  'remedy_review',
+  'reply_approval',
+  'lot_alert',
+  'person',
+])
+
+export function milestoneStates(insight: Pick<ClaimInsightResponse, 'milestones' | 'workflow' | 'replyStatus'>): MilestoneState[] {
   const status = (insight.workflow?.status ?? '').toUpperCase()
   const nextIndex = insight.milestones.findIndex((milestone) => !milestone.reached)
+  const waitingForPerson = HUMAN_KINDS.has(resolveNextStepKind(insight))
   return insight.milestones.map((milestone, index) => {
     if (milestone.reached) return 'reached'
     if (index !== nextIndex || !insight.workflow || status === 'COMPLETED' || status === 'CANCELLED') return 'pending'
-    return status === 'FAILED' ? 'failed' : 'current'
+    if (status === 'FAILED') return 'failed'
+    return waitingForPerson ? 'waiting' : 'current'
   })
 }
 

@@ -144,6 +144,8 @@
   "selena_demo.claimInsight.milestones.decision": "Decyzja",
   "selena_demo.claimInsight.milestones.intake": "Przyjęcie",
   "selena_demo.claimInsight.milestones.proposal": "Propozycja",
+  "selena_demo.claimInsight.milestones.waitingCaption": "{index} · Czeka na człowieka",
+  "selena_demo.claimInsight.milestones.workingCaption": "{index} · Agent pracuje",
   "selena_demo.claimInsight.next.advisor.description": "Bramka reguł wymaga, aby doradca techniczny zatwierdził lub odrzucił propozycję.",
   "selena_demo.claimInsight.next.advisor.eyebrow": "Czekamy na doradcę technicznego",
   "selena_demo.claimInsight.next.agents.description": "Agenci pracują nad reklamacją. Strona odświeży się sama.",

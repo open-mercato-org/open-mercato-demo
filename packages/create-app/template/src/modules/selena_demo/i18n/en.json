@@ -144,6 +144,8 @@
   "selena_demo.claimInsight.milestones.decision": "Decision",
   "selena_demo.claimInsight.milestones.intake": "Intake",
   "selena_demo.claimInsight.milestones.proposal": "Proposal",
+  "selena_demo.claimInsight.milestones.waitingCaption": "{index} · Waiting for a person",
+  "selena_demo.claimInsight.milestones.workingCaption": "{index} · Agent at work",
   "selena_demo.claimInsight.next.advisor.description": "The rule gate needs a technical advisor to approve or reject the proposal.",
   "selena_demo.claimInsight.next.advisor.eyebrow": "Waiting for the technical advisor",
   "selena_demo.claimInsight.next.agents.description": "The agents are working on the claim. This page updates by itself.",

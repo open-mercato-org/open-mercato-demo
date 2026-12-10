@@ -12,6 +12,7 @@ import {
   Loader2,
   Mail,
   Package,
+  UserRound,
   X,
 } from 'lucide-react'
 import { Button } from '@open-mercato/ui/primitives/button'
@@ -60,6 +61,7 @@ const ROUTE_VARIANT: Record<SelenaGateRoute, StatusBadgeVariant> = {
 const MILESTONE_TONE: Record<MilestoneState, { box: string; icon: string; label: string }> = {
   reached: { box: 'border-status-success-border bg-status-success-bg', icon: 'text-status-success-icon', label: 'text-foreground' },
   current: { box: 'border-status-info-border bg-status-info-bg', icon: 'text-status-info-icon', label: 'text-status-info-text font-semibold' },
+  waiting: { box: 'border-status-warning-border bg-status-warning-bg', icon: 'text-status-warning-icon', label: 'text-status-warning-text font-semibold' },
   pending: { box: 'border-border bg-muted', icon: 'text-muted-foreground', label: 'text-muted-foreground' },
   failed: { box: 'border-status-error-border bg-status-error-bg', icon: 'text-status-error-icon', label: 'text-status-error-text font-semibold' },
 }
@@ -67,6 +69,7 @@ const MILESTONE_TONE: Record<MilestoneState, { box: string; icon: string; label:
 function MilestoneIcon({ state, className }: { state: MilestoneState; className: string }) {
   if (state === 'reached') return <Check className={className} aria-hidden />
   if (state === 'current') return <Loader2 className={`${className} animate-spin`} aria-hidden />
+  if (state === 'waiting') return <UserRound className={className} aria-hidden />
   if (state === 'failed') return <X className={className} aria-hidden />
   return <CircleDashed className={className} aria-hidden />
 }
@@ -99,7 +102,13 @@ export function MilestoneStepper({ insight }: { insight: ClaimInsightResponse })
               <MilestoneIcon state={state} className={`size-4 ${tone.icon}`} />
             </span>
             <span className="min-w-0">
-              <span className="block text-xs text-muted-foreground">{index + 1}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {state === 'waiting'
+                  ? t('selena_demo.claimInsight.milestones.waitingCaption', '{index} · Waiting for a person', { index: index + 1 })
+                  : state === 'current'
+                    ? t('selena_demo.claimInsight.milestones.workingCaption', '{index} · Agent at work', { index: index + 1 })
+                    : index + 1}
+              </span>
               <span className={`block truncate text-sm ${tone.label}`}>{t(`selena_demo.claimInsight.milestones.${milestone.key}`, milestone.label)}</span>
             </span>
           </li>
