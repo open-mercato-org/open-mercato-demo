@@ -129,3 +129,10 @@ Patterns taken from the BizDev demo (`feat/bizdev-pipline`, commit 04e7f2a509), 
 - The Selena demo tenant gets the Selena look (navy `#0D237D`, blue accent `#2A4EEF`, Source Sans 3, 4 px corners) and the Selena logo as the organization logo (seeded attachment, native `logoUrl`) with a chamfered navy strip below it; primary buttons and icon tiles get the Selena diagonal corners. Other tenants keep the default Open Mercato theme. Two injection widgets apply it (`selena-theme` on `backend:layout:top`, `selena-brand` on `backend:sidebar:top`); `globals.css` is untouched.
 - The font comes from Google Fonts, so the CSP must allow it: `OM_CSP_STYLE_ORIGINS=https://fonts.googleapis.com` in `apps/mercato/.env`. Without it the theme falls back to Arial.
 - Review tasks and the drafted customer reply are approved or rejected directly on the claim page; the work inbox and Caseload are no longer needed for the demo.
+
+## Editable reply draft (2026-12-10)
+
+- While the reply waits for approval, "Edit the reply" turns both cards (customer language and Polish) into editable fields. Editing one side shows a hint on the other: the agent can translate it again.
+- The translation runs the `selena_demo.reply_translator` object-mode agent (no tools, read-only) through `POST /api/selena_demo/claims/:id/reply-translate`. It persists nothing.
+- Approving an edited draft disposes the communicator proposal as `edited` with the rewritten payload, so `customer_reply.record` stores the edited text. An unedited draft is disposed as `approved`.
+- The agent registry is cached per process: after adding an agent, restart the dev server.

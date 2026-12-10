@@ -12,7 +12,7 @@ import { buildOptimisticLockHeader } from '@open-mercato/ui/backend/utils/optimi
 import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { useGuardedMutation } from '@open-mercato/ui/backend/injection/useGuardedMutation'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
-import { SELENA_PROPOSED_STATUSES, type ClaimInsightResponse } from '../../../data/validators'
+import { SELENA_PROPOSED_STATUSES, type ClaimInsightResponse, type ClaimReplyEdit } from '../../../data/validators'
 import { statusPresentation } from '../../../components/labels'
 
 type Verdict = 'approve' | 'reject'
@@ -69,7 +69,17 @@ function buildTaskFormData(stepId: string | null, verdict: Verdict, manualStatus
   return formData
 }
 
-export function ClaimDecisionActions({ insight, onDone }: { insight: ClaimInsightResponse; onDone: () => void }) {
+export function ClaimDecisionActions({
+  insight,
+  onDone,
+  replyEdit = null,
+  replyBlocked = false,
+}: {
+  insight: ClaimInsightResponse
+  onDone: () => void
+  replyEdit?: ClaimReplyEdit | null
+  replyBlocked?: boolean
+}) {
   const t = useT()
   const replyProposalId = insight.replyStatus === 'pending' ? insight.replyProposalId ?? null : null
   const task = replyProposalId ? null : insight.openTask ?? null
@@ -138,7 +148,11 @@ export function ClaimDecisionActions({ insight, onDone }: { insight: ClaimInsigh
           mutationPayload: { taskId: task.id, verdict },
         })
       } else if (replyProposalId) {
-        const payload = { verdict, reason: comments.trim() || undefined }
+        const payload = {
+          verdict,
+          reason: comments.trim() || undefined,
+          ...(verdict === 'approve' && replyEdit ? { reply: replyEdit } : {}),
+        }
         await runMutation({
           operation: async () => {
             const response = await apiCall(`/api/selena_demo/claims/${insight.claimId}/reply-decision`, {
@@ -157,7 +171,9 @@ export function ClaimDecisionActions({ insight, onDone }: { insight: ClaimInsigh
       }
       flash(
         verdict === 'approve'
-          ? t('selena_demo.claimInsight.act.approved', 'Approved. The process continues.')
+          ? replyEdit && replyProposalId
+            ? t('selena_demo.claimInsight.act.approvedEdited', 'Approved with your changes. The process continues.')
+            : t('selena_demo.claimInsight.act.approved', 'Approved. The process continues.')
           : t('selena_demo.claimInsight.act.rejected', 'Rejected. The process continues.'),
         'success',
       )
@@ -169,7 +185,7 @@ export function ClaimDecisionActions({ insight, onDone }: { insight: ClaimInsigh
     } finally {
       setSubmitting(null)
     }
-  }, [access, comments, insight.claimId, loadAccess, manualStatus, onDone, replyProposalId, retryLastMutation, runMutation, t, takeTask, task])
+  }, [access, comments, insight.claimId, loadAccess, manualStatus, onDone, replyEdit, replyProposalId, retryLastMutation, runMutation, t, takeTask, task])
 
   if (!task && !replyProposalId) return null
 
@@ -249,12 +265,19 @@ export function ClaimDecisionActions({ insight, onDone }: { insight: ClaimInsigh
               placeholder={t('selena_demo.claimInsight.act.commentsPlaceholder', 'Why you decided this way, visible in the audit log')}
             />
           </div>
+          {replyBlocked && replyProposalId ? (
+            <p className="text-sm text-status-warning-text" data-testid="selena-claim-decision-reply-incomplete">
+              {t('selena_demo.claimInsight.act.replyIncomplete', 'Fill in the subject and message in both languages before you approve.')}
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" disabled={busy} onClick={() => { void decide('approve') }} data-testid="selena-claim-decision-approve">
+            <Button type="button" size="sm" disabled={busy || replyBlocked} onClick={() => { void decide('approve') }} data-testid="selena-claim-decision-approve">
               {submitting === 'approve' ? <Spinner size="sm" /> : <Check className="size-4" aria-hidden />}
               {stepId === 'manual_review'
                 ? t('selena_demo.claimInsight.act.confirm', 'Confirm the status')
-                : t('selena_demo.claimInsight.act.approve', 'Approve')}
+                : replyEdit && replyProposalId
+                  ? t('selena_demo.claimInsight.act.approveEdited', 'Approve with my changes')
+                  : t('selena_demo.claimInsight.act.approve', 'Approve')}
             </Button>
             <Button type="button" size="sm" variant="destructive-outline" disabled={busy} onClick={() => { void decide('reject') }} data-testid="selena-claim-decision-reject">
               {submitting === 'reject' ? <Spinner size="sm" /> : <X className="size-4" aria-hidden />}

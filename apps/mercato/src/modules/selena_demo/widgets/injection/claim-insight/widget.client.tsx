@@ -386,7 +386,10 @@ export default function ClaimInsightWidget({ context }: InjectionWidgetComponent
         <ReplyPanel
           insight={insight}
           sectionId={REPLY_SECTION_ID}
-          actions={isReplyApproval(insight) ? <ClaimDecisionActions insight={insight} onDone={reload} /> : undefined}
+          editable={isReplyApproval(insight)}
+          renderActions={isReplyApproval(insight)
+            ? (replyEdit, replyBlocked) => <ClaimDecisionActions insight={insight} onDone={reload} replyEdit={replyEdit} replyBlocked={replyBlocked} />
+            : undefined}
         />
         <EmailPanel insight={insight} />
       </CardContent>

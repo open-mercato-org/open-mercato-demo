@@ -438,9 +438,36 @@ export const claimInsightResponseSchema = z.object({
   viewerUserId: z.string().optional(),
 })
 
+export const claimReplyTextSchema = z.object({
+  subject: z.string().trim().min(1).max(300),
+  body: z.string().trim().min(1).max(6000),
+})
+
+export type ClaimReplyText = z.infer<typeof claimReplyTextSchema>
+
+export const claimReplyEditSchema = claimReplyTextSchema.extend({
+  translationPl: claimReplyTextSchema,
+})
+
+export type ClaimReplyEdit = z.infer<typeof claimReplyEditSchema>
+
 export const claimReplyDecisionSchema = z.object({
   verdict: z.enum(['approve', 'reject']),
   reason: z.string().trim().max(2000).optional(),
+  reply: claimReplyEditSchema.optional(),
+})
+
+export const CLAIM_REPLY_TRANSLATE_DIRECTIONS = ['to_customer', 'to_pl'] as const
+
+export const claimReplyTranslateSchema = claimReplyTextSchema.extend({
+  direction: z.enum(CLAIM_REPLY_TRANSLATE_DIRECTIONS),
+})
+
+export type ClaimReplyTranslateRequest = z.infer<typeof claimReplyTranslateSchema>
+
+export const claimReplyTranslationOutputSchema = z.object({
+  subject: z.string().min(1).max(300),
+  body: z.string().min(1).max(6000),
 })
 
 export type ClaimReplyDecision = z.infer<typeof claimReplyDecisionSchema>

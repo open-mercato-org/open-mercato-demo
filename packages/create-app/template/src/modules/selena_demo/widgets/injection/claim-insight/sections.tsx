@@ -19,7 +19,8 @@ import { Button } from '@open-mercato/ui/primitives/button'
 import { Progress, type ProgressTone } from '@open-mercato/ui/primitives/progress'
 import { StatusBadge, type StatusBadgeVariant } from '@open-mercato/ui/primitives/status-badge'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
-import type { ClaimEvidenceSource, ClaimInsightResponse, GateRuleResult, SelenaGateRoute } from '../../../data/validators'
+import type { ClaimEvidenceSource, ClaimInsightResponse, ClaimReplyEdit, GateRuleResult, SelenaGateRoute } from '../../../data/validators'
+import { ReplyEditToggle, ReplyEditor, draftFromReply, draftToEdit, isDraftChanged, isDraftValid, type ReplyDraft } from './ReplyEditor'
 import { SelenaStatusBadge } from '../../../components/SelenaStatusBadge'
 import { ruleCode } from '../../../components/labels'
 import {
@@ -387,39 +388,84 @@ const REPLY_STATUS_VARIANT: Record<'pending' | 'approved' | 'rejected', StatusBa
   rejected: 'error',
 }
 
-export function ReplyPanel({ insight, sectionId, actions }: { insight: ClaimInsightResponse; sectionId?: string; actions?: React.ReactNode }) {
+export function ReplyPanel({
+  insight,
+  sectionId,
+  editable = false,
+  renderActions,
+}: {
+  insight: ClaimInsightResponse
+  sectionId?: string
+  editable?: boolean
+  renderActions?: (edit: ClaimReplyEdit | null, blocked: boolean) => React.ReactNode
+}) {
   const t = useT()
-  if (!insight.reply) return null
-  const language = insight.reply.language ? ` (${insight.reply.language.toUpperCase()})` : ''
+  const reply = insight.reply ?? null
+  const draftKey = insight.replyProposalId ?? null
+  const [editing, setEditing] = React.useState(false)
+  const [draft, setDraft] = React.useState<ReplyDraft | null>(reply ? draftFromReply(reply) : null)
+  const [draftFor, setDraftFor] = React.useState<string | null>(draftKey)
+  if (draftFor !== draftKey) {
+    setDraftFor(draftKey)
+    setDraft(reply ? draftFromReply(reply) : null)
+    setEditing(false)
+  }
+  if (!reply) return null
+  const language = reply.language ? ` (${reply.language.toUpperCase()})` : ''
+  const currentDraft = draft ?? draftFromReply(reply)
+  const changed = editable && isDraftChanged(currentDraft, reply)
+  const edit = changed && isDraftValid(currentDraft) ? draftToEdit(currentDraft) : null
+  const blocked = changed && !isDraftValid(currentDraft)
+  const shownCustomer = changed ? currentDraft.customer : { subject: reply.subject, body: reply.body }
+  const shownPl = changed ? currentDraft.pl : reply.translationPl
   return (
     <div id={sectionId} className="flex scroll-mt-20 flex-col gap-3" data-testid="selena-claim-reply">
       <SectionTitle
         aside={
-          insight.replyStatus ? (
-            <StatusBadge variant={REPLY_STATUS_VARIANT[insight.replyStatus]} dot>
-              {t(`selena_demo.claimInsight.reply.status.${insight.replyStatus}`, insight.replyStatus)}
-            </StatusBadge>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            {changed ? (
+              <StatusBadge variant="info" dot>
+                {t('selena_demo.claimInsight.reply.edit.badge', 'Edited by you')}
+              </StatusBadge>
+            ) : null}
+            {insight.replyStatus ? (
+              <StatusBadge variant={REPLY_STATUS_VARIANT[insight.replyStatus]} dot>
+                {t(`selena_demo.claimInsight.reply.status.${insight.replyStatus}`, insight.replyStatus)}
+              </StatusBadge>
+            ) : null}
+            {editable ? <ReplyEditToggle editing={editing} onToggle={() => setEditing((value) => !value)} /> : null}
+          </div>
         }
       >
         {t('selena_demo.claimInsight.reply.draftTitle', 'Drafted customer reply')}
       </SectionTitle>
-      <div className="grid gap-3 md:grid-cols-2">
-        <MessageCard
-          heading={`${t('selena_demo.claimInsight.reply.title', 'Customer reply')}${language}`}
-          subject={insight.reply.subject}
-          body={insight.reply.body}
+      {editable && editing ? (
+        <ReplyEditor
+          claimId={insight.claimId}
+          language={reply.language}
+          draft={currentDraft}
+          onDraftChange={setDraft}
+          onReset={() => setDraft(draftFromReply(reply))}
+          changed={changed}
         />
-        <MessageCard
-          heading={t('selena_demo.claimInsight.email.translation', 'Polish translation')}
-          subject={insight.reply.translationPl.subject}
-          body={insight.reply.translationPl.body}
-        />
-      </div>
-      {insight.reply.attachments.length > 0 ? (
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          <MessageCard
+            heading={`${t('selena_demo.claimInsight.reply.title', 'Customer reply')}${language}`}
+            subject={shownCustomer.subject}
+            body={shownCustomer.body}
+          />
+          <MessageCard
+            heading={t('selena_demo.claimInsight.email.translation', 'Polish translation')}
+            subject={shownPl.subject}
+            body={shownPl.body}
+          />
+        </div>
+      )}
+      {reply.attachments.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">{t('selena_demo.claimInsight.reply.attachments', 'Attachments')}</span>
-          {insight.reply.attachments.map((attachment) => (
+          {reply.attachments.map((attachment) => (
             <span key={attachment} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
               <FileText className="size-3.5" aria-hidden />
               {attachment}
@@ -427,7 +473,7 @@ export function ReplyPanel({ insight, sectionId, actions }: { insight: ClaimInsi
           ))}
         </div>
       ) : null}
-      {actions}
+      {renderActions ? renderActions(edit, blocked) : null}
     </div>
   )
 }
