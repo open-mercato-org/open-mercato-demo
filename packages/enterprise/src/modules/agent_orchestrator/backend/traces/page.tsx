@@ -24,7 +24,7 @@ import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { cn } from '@open-mercato/shared/lib/utils'
 import { useT, useLocale } from '@open-mercato/shared/lib/i18n/context'
 import { useCoalescedReload } from '../../components/useCoalescedReload'
-import { mapRun, mapOverviewMetrics, mapAgent, formatCostMinor, formatDateTime, formatDurationMs, formatRelativeAge, type RunView, type TracesKpiView } from '../../components/types'
+import { mapRun, mapOverviewMetrics, mapAgent, formatCostMinor, formatDateTime, formatNumber, formatDurationMs, formatRelativeAge, type RunView, type TracesKpiView } from '../../components/types'
 import { runStatusLabelKey } from '../../components/cockpitStatus'
 import {
   TRACES_DEFAULT_SORT,
@@ -116,6 +116,7 @@ export default function AgentTracesPage() {
   const [kpis, setKpis] = React.useState<TracesKpiView | null>(null)
   const [kpisForbidden, setKpisForbidden] = React.useState(false)
   const [agentOptions, setAgentOptions] = React.useState<string[]>([])
+  const [agentLabels, setAgentLabels] = React.useState<Map<string, string>>(new Map())
   const [isLoading, setIsLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [window, setWindow] = React.useState<WindowKey>('7d')
@@ -209,11 +210,14 @@ export default function AgentTracesPage() {
       // The agent filter needs the registry (gate agents.view) — hidden when
       // the viewer cannot list agents.
       const agents = agentsCall.ok && Array.isArray(agentsCall.result?.items) ? agentsCall.result.items : []
+      const labels = new Map<string, string>()
+      for (const item of agents) {
+        const agent = mapAgent(item)
+        if (agent) labels.set(agent.id, agent.label || agent.id)
+      }
+      setAgentLabels(labels)
       setAgentOptions(
-        agents
-          .map((item) => mapAgent(item)?.id)
-          .filter((id): id is string => !!id)
-          .sort((a, b) => a.localeCompare(b)),
+        [...labels.keys()].sort((a, b) => (labels.get(a) ?? a).localeCompare(labels.get(b) ?? b)),
       )
       setIsLoading(false)
     }
@@ -269,10 +273,16 @@ export default function AgentTracesPage() {
       meta: { maxWidth: '240px' },
       cell: ({ row }) => {
         const info = agentIcons.get(row.original.agentId)
+        const label = agentLabels.get(row.original.agentId)
         return (
-          <div className="flex items-center gap-2.5">
-            <Avatar label={row.original.agentId} size="sm" variant="monochrome" icon={agentAvatarIcon(info?.icon ?? null, info?.resultKind)} />
-            <span className="truncate text-sm font-medium text-foreground">{row.original.agentId}</span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Avatar label={label ?? row.original.agentId} size="sm" variant="monochrome" icon={agentAvatarIcon(info?.icon ?? null, info?.resultKind)} />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium text-foreground" data-testid="trace-row-agent-label">{label ?? row.original.agentId}</div>
+              {label && label !== row.original.agentId ? (
+                <div className="truncate font-mono text-xs text-muted-foreground">{row.original.agentId}</div>
+              ) : null}
+            </div>
           </div>
         )
       },
@@ -325,6 +335,24 @@ export default function AgentTracesPage() {
       },
     },
     {
+      id: 'tokens',
+      accessorFn: (row) => (row.inputTokens ?? 0) + (row.outputTokens ?? 0),
+      enableSorting: false,
+      header: t('agent_orchestrator.traces.col.tokens', 'Tokens'),
+      cell: ({ row }) => {
+        const { inputTokens, outputTokens } = row.original
+        if (inputTokens == null && outputTokens == null) return <span className="text-sm text-muted-foreground">—</span>
+        return (
+          <span
+            className="text-sm tabular-nums text-foreground"
+            title={t('agent_orchestrator.traces.tokensSplit', undefined, { input: formatNumber(inputTokens ?? 0, locale) ?? 0, output: formatNumber(outputTokens ?? 0, locale) ?? 0 })}
+          >
+            {formatNumber((inputTokens ?? 0) + (outputTokens ?? 0), locale)}
+          </span>
+        )
+      },
+    },
+    {
       id: 'cost',
       accessorKey: 'costMinor',
       header: t('agent_orchestrator.traces.col.cost', 'Cost'),
@@ -345,7 +373,7 @@ export default function AgentTracesPage() {
         </StatusBadge>
       ),
     },
-  ], [t, locale, agentIcons])
+  ], [t, locale, agentIcons, agentLabels])
 
   // Empty only when the whole window is empty (not just a filtered facet/page
   // or an active run-id search — those get the table's own empty state).
@@ -390,6 +418,7 @@ export default function AgentTracesPage() {
                   <MultiSelectPill
                     allLabel={t('agent_orchestrator.traces.filter.allAgents')}
                     options={agentOptions}
+                    labelFor={(id) => agentLabels.get(id) ?? id}
                     selected={agentFilters}
                     // Single-select: the filter is pushed down to the server
                     // (`agentId` accepts one agent), so toggling replaces the pick.
@@ -561,18 +590,20 @@ function MultiSelectPill({
   options,
   selected,
   onChange,
+  labelFor = (value) => value,
 }: {
   allLabel: string
   options: string[]
   selected: string[]
   onChange: (next: string[]) => void
+  labelFor?: (value: string) => string
 }) {
   const t = useT()
   const label =
     selected.length === 0
       ? allLabel
       : selected.length === 1
-        ? selected[0]
+        ? labelFor(selected[0])
         : t('agent_orchestrator.traces.filter.selected', undefined, { count: selected.length })
   const toggle = (value: string) =>
     onChange(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value])
@@ -597,7 +628,7 @@ function MultiSelectPill({
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
               >
                 <Checkbox checked={selected.includes(value)} className="pointer-events-none" />
-                <span className="truncate">{value}</span>
+                <span className="truncate">{labelFor(value)}</span>
               </button>
             ))
           )}
