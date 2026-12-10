@@ -18,6 +18,8 @@ export type BarChartProps = {
   valueFormatter?: (value: number) => string
   showLegend?: boolean
   showGridLines?: boolean
+  /** Print each bar's formatted value at its end. Off by default. */
+  showValues?: boolean
   className?: string
   emptyMessage?: string
   categoryLabels?: Record<string, string>
@@ -62,6 +64,7 @@ export function BarChart({
   valueFormatter = defaultValueFormatter,
   showLegend = true,
   showGridLines = true,
+  showValues = false,
   className = '',
   emptyMessage = 'No data available',
   categoryLabels,
@@ -120,6 +123,7 @@ export function BarChart({
           valueFormatter={valueFormatter}
           showLegend={showLegend}
           showGridLines={showGridLines}
+          showValues={showValues}
           categoryLabels={categoryLabels}
           animate={animate}
           accessibilityLayer={accessibilityLayer}

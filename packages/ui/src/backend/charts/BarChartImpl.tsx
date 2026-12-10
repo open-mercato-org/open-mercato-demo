@@ -4,6 +4,7 @@ import * as React from 'react'
 import {
   BarChart as RechartsBarChart,
   Bar,
+  LabelList,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -24,6 +25,7 @@ type ImplProps = Pick<
   | 'valueFormatter'
   | 'showLegend'
   | 'showGridLines'
+  | 'showValues'
   | 'categoryLabels'
   | 'animate'
   | 'accessibilityLayer'
@@ -42,6 +44,7 @@ export default function BarChartImpl({
   valueFormatter,
   showLegend = true,
   showGridLines = true,
+  showValues = false,
   categoryLabels,
   animate = true,
   accessibilityLayer = true,
@@ -56,7 +59,7 @@ export default function BarChartImpl({
       <RechartsBarChart
         data={data}
         layout={isHorizontal ? 'vertical' : 'horizontal'}
-        margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+        margin={{ top: showValues && !isHorizontal ? 20 : 5, right: showValues && isHorizontal ? 40 : 30, left: 20, bottom: 5 }}
         accessibilityLayer={accessibilityLayer}
       >
         {showGridLines && (
@@ -100,7 +103,17 @@ export default function BarChartImpl({
             fill={getBarColor(idx)}
             radius={isHorizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
             isAnimationActive={animate}
-          />
+          >
+            {showValues ? (
+              <LabelList
+                dataKey={category}
+                position={isHorizontal ? 'right' : 'top'}
+                formatter={(value: unknown) => (typeof value === 'number' ? valueFormatter(value) : '')}
+                fontSize={11}
+                fill="hsl(var(--muted-foreground))"
+              />
+            ) : null}
+          </Bar>
         ))}
       </RechartsBarChart>
     </ResponsiveContainer>
