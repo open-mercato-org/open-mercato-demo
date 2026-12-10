@@ -79,6 +79,7 @@ import {
   createProposal,
   shapeResult,
 } from './persistence'
+import { deriveRunConfidence } from './runConfidence'
 import { createLogger } from '@open-mercato/shared/lib/logger'
 import {
   describeStructuredOutputFailure,
@@ -777,9 +778,7 @@ export class NativeAgentRunner {
         runId,
         output: result,
         resultKind: entry.resultKind,
-        // Proposal runs surface the proposal's confidence on the run row;
-        // researcher runs have no confidence semantics → null (renders `—`).
-        confidence: result.kind === 'proposal' ? deriveEnvelopeConfidence(result.proposal) : null,
+        confidence: deriveRunConfidence(result),
         ...buildUsageStamp(),
       })
     } catch (err) {
