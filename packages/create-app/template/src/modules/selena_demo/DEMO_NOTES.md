@@ -111,7 +111,7 @@ yarn mercato selena_demo settings autoExecute=true   # show or change demo setti
 yarn mercato selena_demo alerts    # lot quality alerts
 yarn mercato selena_demo approve-alert L2611-0457 [--reject | --reject-lotBlock | --reject-qualitySummary | --reject-labTask]
 yarn mercato selena_demo retry [workflowInstanceId]   # replay failed runs, or one run parked after an agent step
-yarn mercato selena_demo reset     # delete demo-tenant business data, then seed
+yarn mercato selena_demo reset     # delete demo-tenant business data, then seed (run from apps/mercato)
 ```
 
 ## UI pass (2026-12-10)

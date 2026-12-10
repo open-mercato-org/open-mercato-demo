@@ -28,6 +28,10 @@ const DESK_FEATURES = [
   'agent_orchestrator.trace.view',
   'agent_orchestrator.processes.view',
   'audit_logs.view_tenant',
+  'ai_assistant.view',
+  'ai_assistant.conversations.share',
+  'ai_assistant.pending_actions.approve',
+  'ai_assistant.runs.view',
 ]
 
 export const setup: ModuleSetupConfig = {

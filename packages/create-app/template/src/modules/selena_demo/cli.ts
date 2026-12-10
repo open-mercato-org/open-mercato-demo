@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import type { EntityManager } from '@mikro-orm/postgresql'
 import { z } from 'zod'
 import type { ModuleCli } from '@open-mercato/shared/modules/registry'
@@ -26,6 +28,13 @@ import { SELENA_PRIMARY_ORG_KEY, SELENA_TENANT_NAME } from './lib/constants'
 
 function log(message: string): void {
   console.log(`[selena_demo] ${message}`)
+}
+
+function runsFromAppDirectory(): boolean {
+  if (fs.existsSync(path.join(process.cwd(), 'src', 'modules', 'selena_demo'))) return true
+  console.error('[selena_demo] Run this command from apps/mercato. Uploaded files are stored relative to the current directory, and the app reads them from apps/mercato/storage.')
+  process.exitCode = 2
+  return false
 }
 
 async function runSeed(): Promise<void> {
@@ -63,6 +72,7 @@ const seed: ModuleCli = {
   command: 'seed',
   help: 'Create or complete the "Selena Demo" tenant, organizations, users, catalog, customers, lots and invoices (idempotent). Requires SELENA_DEMO_ADMIN_PASSWORD, SELENA_DEMO_ADVISOR_PASSWORD and SELENA_DEMO_QM_PASSWORD.',
   async run() {
+    if (!runsFromAppDirectory()) return
     try {
       await runSeed()
     } catch (error) {
@@ -75,6 +85,7 @@ const reset: ModuleCli = {
   command: 'reset',
   help: 'Delete the demo tenant\'s business data (claims, processes, documents, stock, CRM, catalog) and seed it again.',
   async run() {
+    if (!runsFromAppDirectory()) return
     try {
       resolveSelenaDemoPasswords()
       const container = await createRequestContainer()

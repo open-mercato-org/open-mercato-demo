@@ -79,10 +79,25 @@ function readSelenaLogo(): Buffer {
   return fs.readFileSync(found)
 }
 
+const ATTACHMENT_IMAGE_URL_PREFIX = '/api/attachments/image/'
+
+async function logoAttachmentExists(ctx: SeedRunContext, scope: SelenaScope, logoUrl: string): Promise<boolean> {
+  if (!logoUrl.startsWith(ATTACHMENT_IMAGE_URL_PREFIX)) return true
+  const attachmentId = decodeURIComponent(logoUrl.slice(ATTACHMENT_IMAGE_URL_PREFIX.length).split(/[/?]/)[0] ?? '')
+  if (!attachmentId) return false
+  const row = await queryFirst(
+    ctx.em,
+    'select id from attachments where id::text = ? and tenant_id = ? limit 1',
+    [attachmentId, scope.tenantId],
+  )
+  return readStringColumn(row, 'id') !== null
+}
+
 async function ensureOrganizationLogo(ctx: SeedRunContext, orgKey: SelenaOrgKey): Promise<boolean> {
   const scope = scopeFor(ctx.tenant, orgKey)
   const organization = await ctx.em.findOne(Organization, { id: scope.organizationId, tenant: scope.tenantId, deletedAt: null })
-  if (!organization || organization.logoUrl) return false
+  if (!organization) return false
+  if (organization.logoUrl && await logoAttachmentExists(ctx, scope, organization.logoUrl)) return false
   const attachment = await createAttachmentFromBuffer({
     em: ctx.em.fork(),
     dataEngine: ctx.container.resolve<DataEngine>('dataEngine'),
