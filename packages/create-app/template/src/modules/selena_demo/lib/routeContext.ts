@@ -4,6 +4,7 @@ import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import { getAuthFromRequest, type AuthContext } from '@open-mercato/shared/lib/auth/server'
 import { resolveOrganizationScopeForRequest } from '@open-mercato/core/modules/directory/utils/organizationScope'
 import { CrudHttpError } from '@open-mercato/shared/lib/crud/errors'
+import { SELENA_TENANT_NAME } from './constants'
 
 export type SelenaRouteContext = {
   container: AwilixContainer
@@ -36,4 +37,23 @@ export async function resolveSelenaRouteContext(
     organizationIds: scope?.filterIds ?? null,
     allowedOrganizationIds: scope?.allowedIds ?? null,
   }
+}
+
+export async function isSelenaDemoTenant(em: EntityManager, tenantId: string): Promise<boolean> {
+  const rows = await em.getConnection().execute(
+    'select 1 from tenants where id = ? and name = ? and deleted_at is null limit 1',
+    [tenantId, SELENA_TENANT_NAME],
+  )
+  return Array.isArray(rows) && rows.length > 0
+}
+
+export async function requireSelenaDemoTenant(
+  context: SelenaRouteContext,
+  translate: (key: string, fallback?: string) => string,
+): Promise<void> {
+  if (await isSelenaDemoTenant(context.em, context.tenantId)) return
+  throw new CrudHttpError(409, {
+    error: translate('selena_demo.errors.notDemoTenant', 'The Selena demo runs only in the "Selena Demo" tenant. Sign in as admin@demo.selena.test.'),
+    code: 'not_demo_tenant',
+  })
 }

@@ -113,6 +113,7 @@
   "selena_demo.errors.invalidClaimId": "Invalid claim id",
   "selena_demo.errors.invalidInput": "Invalid input",
   "selena_demo.errors.loadFailed": "Could not load the demo data",
+  "selena_demo.errors.notDemoTenant": "The Selena demo runs only in the \"Selena Demo\" tenant. Sign in as admin@demo.selena.test.",
   "selena_demo.errors.nothingToRetry": "This claim has no failed step to retry",
   "selena_demo.errors.organizationRequired": "Select an organization",
   "selena_demo.errors.retryFailed": "Could not retry the failed step",
@@ -247,5 +248,7 @@
   "selena_demo.workflow.commands.replacementOrder": "Selena demo: create replacement order",
   "selena_demo.workflow.commands.startReview": "Selena demo: start claim review",
   "selena_demo.workflow.commands.taskCreate": "Selena demo: create task",
-  "selena_demo.workflow.comments.labTestRequired": "Lab test required. The claim stays in review until the lab result is in."
+  "selena_demo.workflow.comments.labTestRequired": "Lab test required. The claim stays in review until the lab result is in.",
+  "selena_demo.wrongTenant.body": "The Selena demo data lives in the \"Selena Demo\" tenant. Sign out and sign in as admin@demo.selena.test (or the advisor / quality manager demo user).",
+  "selena_demo.wrongTenant.title": "Wrong account for this demo"
 }

@@ -95,7 +95,8 @@ describe('selena dashboard KPIs', () => {
       goodwillSalesValue: 681.34,
       currency: 'EUR',
     })
-    expect(kpis.byStatus[0]).toEqual({ status: 'approved', count: 1 })
+    expect(kpis.byStatus.map((entry) => entry.status).slice(0, 7)).toEqual(['submitted', 'in_review', 'info_requested', 'approved', 'rejected', 'resolved', 'closed'])
+    expect(kpis.byStatus.find((entry) => entry.status === 'approved')).toEqual({ status: 'approved', count: 1 })
   })
 
   it('returns nulls instead of dividing by zero', () => {

@@ -12,6 +12,7 @@ import { useGuardedMutation } from '@open-mercato/ui/backend/injection/useGuarde
 import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { countryFlag } from '../../../lib/flags'
+import { SelenaWrongTenantAlert } from '../../../components/SelenaWrongTenantAlert'
 import type { SelenaInboxItem, SelenaInboxStatus, SelenaInboundEmailResponse } from '../../../data/validators'
 
 const INBOX_CONTEXT_ID = 'selena_demo.inbox'
@@ -28,12 +29,14 @@ export default function SelenaInboxPage() {
   const [items, setItems] = React.useState<SelenaInboxItem[] | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [sending, setSending] = React.useState<string | null>(null)
+  const [demoTenant, setDemoTenant] = React.useState(true)
   const { runMutation, retryLastMutation } = useGuardedMutation({ contextId: INBOX_CONTEXT_ID })
 
   const load = React.useCallback(async () => {
     try {
-      const result = await readApiResultOrThrow<{ items: SelenaInboxItem[] }>('/api/selena_demo/inbox')
+      const result = await readApiResultOrThrow<{ items: SelenaInboxItem[]; demoTenant: boolean }>('/api/selena_demo/inbox')
       setItems(result.items)
+      setDemoTenant(result.demoTenant)
       setError(null)
     } catch {
       setError(t('selena_demo.inbox.loadError', 'Could not load the demo inbox.'))
@@ -86,6 +89,7 @@ export default function SelenaInboxPage() {
         description={t('selena_demo.inbox.description', 'Simulated incoming claim emails. Sending one creates a warranty claim and starts the claim handling process.')}
       />
       <PageBody>
+        {!demoTenant ? <SelenaWrongTenantAlert /> : null}
         {error ? <ErrorMessage label={error} /> : null}
         {!items && !error ? <LoadingMessage label={t('selena_demo.inbox.loading', 'Loading inbox…')} /> : null}
         {items ? (

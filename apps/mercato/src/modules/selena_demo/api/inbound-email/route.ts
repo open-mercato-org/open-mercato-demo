@@ -13,7 +13,7 @@ import {
   selenaInboundEmailSchema,
 } from '../../data/validators'
 import { receiveSelenaInboundEmail } from '../../lib/inbound'
-import { resolveSelenaRouteContext } from '../../lib/routeContext'
+import { requireSelenaDemoTenant, resolveSelenaRouteContext } from '../../lib/routeContext'
 
 const logger = createLogger('selena_demo').child({ component: 'inbound-email' })
 
@@ -25,6 +25,7 @@ export async function POST(req: Request) {
   const { translate } = await resolveTranslations()
   try {
     const context = await resolveSelenaRouteContext(req, translate)
+    await requireSelenaDemoTenant(context, translate)
     const input = selenaInboundEmailSchema.parse(await readJsonSafe(req, {}))
     const guarded = await runRouteMutationGuards({
       container: context.container,
@@ -78,6 +79,7 @@ export const openApi: OpenApiRouteDoc = {
       errors: [
         { status: 400, description: 'Invalid input', schema: z.object({ error: z.string() }) },
         { status: 401, description: 'Unauthorized', schema: z.object({ error: z.string() }) },
+        { status: 409, description: 'Not signed in to the Selena Demo tenant', schema: z.object({ error: z.string(), code: z.string() }) },
       ],
     },
   },

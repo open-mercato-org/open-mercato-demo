@@ -18,6 +18,8 @@ export type DashboardClaimFact = {
 
 const HOUR_MS = 60 * 60 * 1000
 
+export const SELENA_DASHBOARD_STATUS_ORDER = ['submitted', 'in_review', 'info_requested', 'approved', 'rejected', 'resolved', 'closed'] as const
+
 function roundTo(value: number, digits: number): number {
   const factor = 10 ** digits
   return Math.round(value * factor) / factor
@@ -47,7 +49,7 @@ export function computeDashboardKpis(params: {
   const applicationErrors = claims.filter(isApplicationErrorRejection)
   const claimIds = new Set(claims.map((claim) => claim.claimId))
   const goodwill = params.goodwill.filter((record) => claimIds.has(record.claimId))
-  const statusCounts = new Map<string, number>()
+  const statusCounts = new Map<string, number>(SELENA_DASHBOARD_STATUS_ORDER.map((status) => [status, 0]))
   for (const claim of claims) statusCounts.set(claim.status, (statusCounts.get(claim.status) ?? 0) + 1)
   return {
     demoData: true,
@@ -60,9 +62,7 @@ export function computeDashboardKpis(params: {
     goodwillOffers: goodwill.length,
     goodwillSalesValue: roundTo(goodwill.reduce((sum, record) => sum + record.estimatedOrderValue, 0), 2),
     currency: params.currency ?? SELENA_DEMO_CURRENCY,
-    byStatus: Array.from(statusCounts.entries())
-      .map(([status, count]) => ({ status, count }))
-      .sort((left, right) => right.count - left.count || left.status.localeCompare(right.status)),
+    byStatus: Array.from(statusCounts.entries()).map(([status, count]) => ({ status, count })),
   }
 }
 

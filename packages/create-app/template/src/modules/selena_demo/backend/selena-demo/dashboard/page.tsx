@@ -5,21 +5,32 @@ import { Page, PageHeader, PageBody } from '@open-mercato/ui/backend/Page'
 import { Alert, AlertDescription, AlertTitle } from '@open-mercato/ui/primitives/alert'
 import { KpiCard, BarChart } from '@open-mercato/ui/backend/charts'
 import { ErrorMessage } from '@open-mercato/ui/backend/detail'
-import { readApiResultOrThrow } from '@open-mercato/ui/backend/utils/apiCall'
+import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
 import { useAppEvent } from '@open-mercato/ui/backend/injection/useAppEvent'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import type { SelenaDashboard } from '../../../data/validators'
+import { SelenaWrongTenantAlert } from '../../../components/SelenaWrongTenantAlert'
 
 export default function SelenaDashboardPage() {
   const t = useT()
   const [data, setData] = React.useState<SelenaDashboard | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [loading, setLoading] = React.useState(true)
+  const [wrongTenant, setWrongTenant] = React.useState(false)
 
   const load = React.useCallback(async () => {
     try {
-      const result = await readApiResultOrThrow<SelenaDashboard>('/api/selena_demo/dashboard')
-      setData(result)
+      const response = await apiCall<SelenaDashboard | { error?: string; code?: string }>('/api/selena_demo/dashboard')
+      const body = response.result
+      if (response.status === 409 && body && 'code' in body && body.code === 'not_demo_tenant') {
+        setWrongTenant(true)
+        setData(null)
+        setError(null)
+        return
+      }
+      if (!response.ok || !body || !('demoData' in body)) throw new Error('[internal] dashboard request failed')
+      setWrongTenant(false)
+      setData(body)
       setError(null)
     } catch {
       setError(t('selena_demo.dashboard.loadError', 'Could not load the dashboard.'))
@@ -54,6 +65,7 @@ export default function SelenaDashboardPage() {
               {t('selena_demo.dashboard.demoDataBody', 'Figures include about 15 seeded historical claims from the last 90 days plus the claims sent from the demo inbox. They are not real business results.')}
             </AlertDescription>
           </Alert>
+          {wrongTenant ? <SelenaWrongTenantAlert /> : null}
           {error ? <ErrorMessage label={error} /> : null}
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <KpiCard title={t('selena_demo.dashboard.kpi.claims', 'Claims')} value={data?.claimCount ?? null} loading={loading} />

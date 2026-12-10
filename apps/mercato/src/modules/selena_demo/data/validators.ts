@@ -112,6 +112,7 @@ export type SelenaInboxItem = z.infer<typeof selenaInboxItemSchema>
 
 export const selenaInboxResponseSchema = z.object({
   items: z.array(selenaInboxItemSchema),
+  demoTenant: z.boolean(),
 })
 
 export const claimEvidenceSourceSchema = z.object({

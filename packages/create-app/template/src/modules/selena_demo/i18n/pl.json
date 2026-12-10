@@ -113,6 +113,7 @@
   "selena_demo.errors.invalidClaimId": "Nieprawidłowy identyfikator reklamacji",
   "selena_demo.errors.invalidInput": "Nieprawidłowe dane",
   "selena_demo.errors.loadFailed": "Nie udało się wczytać danych demo",
+  "selena_demo.errors.notDemoTenant": "Demo Selena działa tylko w tenancie \"Selena Demo\". Zaloguj się jako admin@demo.selena.test.",
   "selena_demo.errors.nothingToRetry": "Ta reklamacja nie ma nieudanego kroku do ponowienia",
   "selena_demo.errors.organizationRequired": "Wybierz organizację",
   "selena_demo.errors.retryFailed": "Nie udało się ponowić nieudanego kroku",
@@ -247,5 +248,7 @@
   "selena_demo.workflow.commands.replacementOrder": "Selena demo: utwórz zamówienie zastępcze",
   "selena_demo.workflow.commands.startReview": "Selena demo: rozpocznij analizę reklamacji",
   "selena_demo.workflow.commands.taskCreate": "Selena demo: utwórz zadanie",
-  "selena_demo.workflow.comments.labTestRequired": "Wymagany test laboratoryjny. Reklamacja pozostaje w analizie do czasu wyniku z laboratorium."
+  "selena_demo.workflow.comments.labTestRequired": "Wymagany test laboratoryjny. Reklamacja pozostaje w analizie do czasu wyniku z laboratorium.",
+  "selena_demo.wrongTenant.body": "Dane demo Selena są w tenancie \"Selena Demo\". Wyloguj się i zaloguj jako admin@demo.selena.test (albo jako demo doradca techniczny / kierownik jakości).",
+  "selena_demo.wrongTenant.title": "Niewłaściwe konto dla tego demo"
 }
