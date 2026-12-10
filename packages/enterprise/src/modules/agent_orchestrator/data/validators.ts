@@ -274,6 +274,8 @@ export const runListQuerySchema = z
     flagged: z.coerce.boolean().optional(),
     /** Only runs created strictly before this instant (ISO 8601) — the "previous run" lookup. */
     createdBefore: z.string().datetime({ offset: true }).optional(),
+    /** Only runs that belong to this workflow / process instance. */
+    workflowInstanceId: z.string().uuid().optional(),
     // Trace facets + window (trace-eval overlay).
     filter: runFilterFacet.optional(),
     window: runWindow.optional(),

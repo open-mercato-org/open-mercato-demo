@@ -92,6 +92,7 @@ const crud = makeCrudRoute<never, never, z.infer<typeof runListQuerySchema>>({
       // The DECLARED type, filterable independently of `resultKind`: the two describe
       // different facts and a run may legitimately disagree with its agent's declaration.
       if (query.agentType) filters.agent_type = { $eq: query.agentType }
+      if (query.workflowInstanceId) filters.workflow_instance_id = { $eq: query.workflowInstanceId }
       if (query.flagged) filters.flagged_at = { $ne: null }
       const createdAtRange: Record<string, string> = {}
       if (query.window && WINDOW_MS[query.window]) {
