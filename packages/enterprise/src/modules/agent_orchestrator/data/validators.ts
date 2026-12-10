@@ -2363,3 +2363,58 @@ export const evalCaseUpdateSchema = z
   .object({ id: z.string().uuid() })
   .merge(evalCaseCreateSchema.partial())
 export type EvalCaseUpdateInput = z.infer<typeof evalCaseUpdateSchema>
+
+// ── Model pricing (spec 2026-12-10 cost accounting) ──────────────────────────
+
+const priceDecimalSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{1,6}(\.\d{1,9})?$/, 'agent_orchestrator.pricing.errors.invalidPrice')
+
+export const priceRuleSchema = z.object({
+  meter: z.enum(['input', 'cache_read', 'cache_write_5m', 'cache_write_1h', 'output', 'reasoning', 'input_audio', 'output_audio', 'request']),
+  usdPerMillion: priceDecimalSchema,
+  when: z
+    .object({
+      minPromptTokens: z.number().int().positive().max(100_000_000).optional(),
+      serviceTier: z.enum(['standard', 'batch', 'flex', 'priority']).optional(),
+      region: z.string().trim().min(1).max(64).optional(),
+    })
+    .optional(),
+})
+export type PriceRuleInput = z.infer<typeof priceRuleSchema>
+
+const pricingModelIdSchema = z.string().trim().min(1).max(256).regex(/^[A-Za-z0-9._:@/-]+$/, 'agent_orchestrator.pricing.errors.invalidModel')
+const pricingProviderIdSchema = z.string().trim().min(1).max(64).regex(/^[a-z0-9._-]+$/, 'agent_orchestrator.pricing.errors.invalidProvider')
+
+export const pricingOverrideCreateSchema = z
+  .object({
+    provider: pricingProviderIdSchema,
+    model: pricingModelIdSchema,
+    rules: z.array(priceRuleSchema).min(1).max(100),
+    effectiveFrom: z.string().datetime({ offset: true }).optional(),
+    contextWindow: z.number().int().positive().max(100_000_000).nullable().optional(),
+    notes: z.string().trim().max(2000).nullable().optional(),
+  })
+  .refine((value) => value.rules.some((rule) => rule.meter === 'input' && !rule.when), {
+    message: 'agent_orchestrator.pricing.errors.inputRequired',
+    path: ['rules'],
+  })
+  .refine((value) => value.rules.some((rule) => rule.meter === 'output' && !rule.when), {
+    message: 'agent_orchestrator.pricing.errors.outputRequired',
+    path: ['rules'],
+  })
+export type PricingOverrideCreateInput = z.infer<typeof pricingOverrideCreateSchema>
+
+export const pricingCatalogQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  provider: pricingProviderIdSchema.optional(),
+  onlyAvailable: queryBooleanSchema,
+  onlyUsed: queryBooleanSchema,
+  refresh: queryBooleanSchema,
+})
+
+export const pricingHistoryQuerySchema = z.object({
+  provider: z.string().trim().min(1).max(64),
+  model: pricingModelIdSchema,
+})

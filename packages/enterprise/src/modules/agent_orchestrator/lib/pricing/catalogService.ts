@@ -1,0 +1,248 @@
+import type { EntityManager } from '@mikro-orm/postgresql'
+import { createLogger } from '@open-mercato/shared/lib/logger'
+import { findWithDecryption } from '@open-mercato/shared/lib/encryption/find'
+import { AgentModelPriceSchedule } from '../../data/entities'
+import { selectRule } from './costCalculator'
+import { builtinSchedules, envSchedules, pickSchedule, scheduleFromRow } from './priceResolver'
+import type { PriceMeter, PriceSchedule } from './types'
+
+/**
+ * Read side of the pricing catalog: the effective price of every known model
+ * for a tenant (one row per provider/model, resolved exactly like run costing),
+ * a model's full version history across sources, the models the connected
+ * providers actually serve, and which models the tenant's agents ran on.
+ */
+
+const logger = createLogger('agent_orchestrator').child({ component: 'pricing-catalog' })
+
+export type CatalogItem = {
+  key: string
+  provider: string
+  model: string
+  source: PriceSchedule['source']
+  pricingVersionId: string
+  effectiveFrom: string
+  currency: string
+  inputPer1M: string | null
+  cachedInputPer1M: string | null
+  cacheWritePer1M: string | null
+  outputPer1M: string | null
+  contextWindow: number | null
+  hasContextTiers: boolean
+  hasServiceTiers: boolean
+  available: boolean
+  usage: { runs: number; agents: number; costMicros: number } | null
+}
+
+function standardRate(schedule: PriceSchedule, meter: PriceMeter): string | null {
+  return selectRule(schedule.rules, meter, 0, 'standard')?.usdPerMillion ?? null
+}
+
+export function toCatalogItem(schedule: PriceSchedule, available: boolean, usage: CatalogItem['usage']): CatalogItem {
+  return {
+    key: `${schedule.provider}/${schedule.model}`,
+    provider: schedule.provider,
+    model: schedule.model,
+    source: schedule.source,
+    pricingVersionId: schedule.id,
+    effectiveFrom: schedule.effectiveFrom,
+    currency: schedule.currency,
+    inputPer1M: standardRate(schedule, 'input'),
+    cachedInputPer1M: standardRate(schedule, 'cache_read'),
+    cacheWritePer1M: standardRate(schedule, 'cache_write_5m'),
+    outputPer1M: standardRate(schedule, 'output'),
+    contextWindow: schedule.contextWindow ?? null,
+    hasContextTiers: schedule.rules.some((rule) => rule.when?.minPromptTokens),
+    hasServiceTiers: schedule.rules.some((rule) => rule.when?.serviceTier && rule.when.serviceTier !== 'standard'),
+    available,
+    usage,
+  }
+}
+
+async function loadDbSchedules(em: EntityManager, tenantId: string | null, filter: Record<string, unknown> = {}): Promise<AgentModelPriceSchedule[]> {
+  return findWithDecryption(
+    em,
+    AgentModelPriceSchedule,
+    {
+      ...filter,
+      deletedAt: null,
+      $or: [{ tenantId: null }, ...(tenantId ? [{ tenantId, source: 'override' }] : [])],
+    },
+    { orderBy: { effectiveFrom: 'desc' }, limit: 20_000 },
+    { tenantId, organizationId: null },
+  )
+}
+
+/** Model usage of the tenant's runs in the last `days` days, keyed by model id. */
+export async function loadModelUsage(
+  em: EntityManager,
+  tenantId: string | null,
+  days = 30,
+): Promise<Map<string, { runs: number; agents: number; costMicros: number }>> {
+  const usage = new Map<string, { runs: number; agents: number; costMicros: number }>()
+  if (!tenantId) return usage
+  try {
+    const rows = (await em.getConnection().execute(
+      `select model, count(*)::int as runs, count(distinct agent_id)::int as agents, coalesce(sum(cost_micros), 0)::bigint as cost_micros
+         from agent_runs
+        where tenant_id = ? and deleted_at is null and model is not null and created_at >= ?
+        group by model`,
+      [tenantId, new Date(Date.now() - days * 24 * 60 * 60 * 1000)],
+    )) as Array<{ model: string; runs: number; agents: number; cost_micros: string | number }>
+    for (const row of rows) usage.set(row.model, { runs: row.runs, agents: row.agents, costMicros: Number(row.cost_micros) })
+  } catch (error) {
+    logger.warn('model usage lookup failed', { error: error instanceof Error ? error.message : String(error) })
+  }
+  return usage
+}
+
+export type CatalogQuery = { q?: string | null; provider?: string | null; onlyAvailable?: boolean; onlyUsed?: boolean }
+
+export async function listEffectiveCatalog(
+  em: EntityManager,
+  tenantId: string | null,
+  query: CatalogQuery,
+  availableKeys: ReadonlySet<string>,
+): Promise<CatalogItem[]> {
+  const rows = await loadDbSchedules(em, tenantId)
+  const all: PriceSchedule[] = [...rows.map(scheduleFromRow), ...envSchedules(), ...builtinSchedules()]
+  const byKey = new Map<string, PriceSchedule[]>()
+  for (const schedule of all) {
+    const provider = schedule.provider || 'unknown'
+    const key = `${provider}/${schedule.model}`
+    const list = byKey.get(key) ?? []
+    list.push({ ...schedule, provider })
+    byKey.set(key, list)
+  }
+  const usage = await loadModelUsage(em, tenantId)
+  const now = new Date()
+  const needle = query.q?.trim().toLowerCase() ?? ''
+  const items: CatalogItem[] = []
+  for (const [key, schedules] of byKey) {
+    const [provider, ...rest] = key.split('/')
+    const model = rest.join('/')
+    if (query.provider && provider !== query.provider) continue
+    if (needle && !key.toLowerCase().includes(needle)) continue
+    const picked = pickSchedule(schedules, { model, provider, at: now })
+    if (!picked) continue
+    const available = availableKeys.has(key) || availableKeys.has(`*/${model}`)
+    const modelUsage = usage.get(model) ?? null
+    if (query.onlyAvailable && !available) continue
+    if (query.onlyUsed && !modelUsage) continue
+    items.push(toCatalogItem(picked, available, modelUsage))
+  }
+  return items.sort(
+    (left, right) =>
+      Number(!!right.usage) - Number(!!left.usage) ||
+      Number(right.available) - Number(left.available) ||
+      left.provider.localeCompare(right.provider) ||
+      left.model.localeCompare(right.model),
+  )
+}
+
+export async function listModelHistory(
+  em: EntityManager,
+  tenantId: string | null,
+  provider: string,
+  model: string,
+): Promise<Array<PriceSchedule & { notes: string | null; retiredAt: string | null; tenantScoped: boolean }>> {
+  const rows = await findWithDecryption(
+    em,
+    AgentModelPriceSchedule,
+    { model, provider, $or: [{ tenantId: null }, ...(tenantId ? [{ tenantId, source: 'override' }] : [])] },
+    { orderBy: { effectiveFrom: 'desc' }, limit: 200 },
+    { tenantId, organizationId: null },
+  )
+  const fromDb = rows.map((row) => ({
+    ...scheduleFromRow(row),
+    notes: row.notes ?? null,
+    retiredAt: row.deletedAt ? row.deletedAt.toISOString() : null,
+    tenantScoped: row.tenantId != null,
+  }))
+  const static_ = [...envSchedules(), ...builtinSchedules()]
+    .filter((schedule) => schedule.model === model && (!schedule.provider || schedule.provider === provider))
+    .map((schedule) => ({ ...schedule, notes: null, retiredAt: null, tenantScoped: false }))
+  return [...fromDb, ...static_].sort((left, right) => right.effectiveFrom.localeCompare(left.effectiveFrom))
+}
+
+// ── Provider model listing ─────────────────────────────────────────────────────
+
+export type ProviderModels = { provider: string; models: string[]; error: string | null; fetchedAt: string }
+
+type ProviderListing = {
+  provider: string
+  keyEnv: string
+  baseUrlEnv?: string
+  defaultBaseUrl: string
+  path: string
+  headers: (key: string) => Record<string, string>
+  parse: (payload: unknown) => string[]
+}
+
+function idsFromData(payload: unknown): string[] {
+  const data = (payload as { data?: unknown })?.data
+  if (!Array.isArray(data)) return []
+  return data.flatMap((entry) => (typeof (entry as { id?: unknown })?.id === 'string' ? [(entry as { id: string }).id] : []))
+}
+
+const PROVIDER_LISTINGS: ProviderListing[] = [
+  {
+    provider: 'openai',
+    keyEnv: 'OPENAI_API_KEY',
+    baseUrlEnv: 'OPENAI_BASE_URL',
+    defaultBaseUrl: 'https://api.openai.com/v1',
+    path: '/models',
+    headers: (key) => ({ Authorization: `Bearer ${key}` }),
+    parse: idsFromData,
+  },
+  {
+    provider: 'anthropic',
+    keyEnv: 'ANTHROPIC_API_KEY',
+    defaultBaseUrl: 'https://api.anthropic.com/v1',
+    path: '/models?limit=1000',
+    headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }),
+    parse: idsFromData,
+  },
+]
+
+const LISTING_TTL_MS = 10 * 60 * 1000
+let listingCache: { at: number; value: ProviderModels[] } | null = null
+
+/**
+ * The models each CONFIGURED provider serves, from its own `/models` endpoint
+ * with the deployment's key (server-side only — the key never leaves this
+ * function). Cached for 10 minutes; a provider failure yields an error code,
+ * never a throw. Providers without a key are skipped.
+ */
+export async function listProviderModels(options: { refresh?: boolean; fetchImpl?: typeof fetch } = {}): Promise<ProviderModels[]> {
+  if (!options.refresh && listingCache && Date.now() - listingCache.at < LISTING_TTL_MS) return listingCache.value
+  const fetchImpl = options.fetchImpl ?? fetch
+  const results = await Promise.all(
+    PROVIDER_LISTINGS.map(async (listing): Promise<ProviderModels | null> => {
+      const key = process.env[listing.keyEnv]?.trim()
+      if (!key) return null
+      const baseUrl = (listing.baseUrlEnv ? process.env[listing.baseUrlEnv]?.trim() : '') || listing.defaultBaseUrl
+      const fetchedAt = new Date().toISOString()
+      try {
+        const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}${listing.path}`, {
+          headers: listing.headers(key),
+          signal: AbortSignal.timeout(10_000),
+        })
+        if (!response.ok) return { provider: listing.provider, models: [], error: `http_${response.status}`, fetchedAt }
+        const models = listing.parse(await response.json()).sort()
+        return { provider: listing.provider, models, error: null, fetchedAt }
+      } catch {
+        return { provider: listing.provider, models: [], error: 'unreachable', fetchedAt }
+      }
+    }),
+  )
+  const value = results.filter((entry): entry is ProviderModels => entry != null)
+  listingCache = { at: Date.now(), value }
+  return value
+}
+
+export function availableKeySet(listings: readonly ProviderModels[]): Set<string> {
+  const keys = new Set<string>()
+  for (const listing of listings) for (const model of listing.models) keys.add(`${listing.provider}/${model}`)
+  return keys
+}
