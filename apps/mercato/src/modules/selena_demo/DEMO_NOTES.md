@@ -143,3 +143,7 @@ Patterns taken from the BizDev demo (`feat/bizdev-pipline`, commit 04e7f2a509), 
 - On rejection the claim lines are denied (status rejected, disposition deny) before the claim moves to `rejected`; upstream locks lines once a claim is rejected.
 - Claims finished before this change: `yarn mercato selena_demo close <WTY-number>`.
 - The sidebar has extra bottom space in the Selena theme so the dev-mode Next.js badge does not cover the last item.
+
+## Product images
+
+`seed/images/<SKU>.png` are generated illustrations (not product photos). The seed attaches each one to its product and sets it as the main image (`defaultMediaId`/`defaultMediaUrl`). Re-running `yarn mercato selena_demo seed` backfills products that still have no main image and leaves ones that already have one alone.

@@ -8,6 +8,7 @@ import type { DataEngine } from '@open-mercato/shared/lib/data/engine'
 import { Organization } from '@open-mercato/core/modules/directory/data/entities'
 import { installCustomEntitiesFromModules } from '@open-mercato/core/modules/entities/lib/install-from-ce'
 import { createAttachmentFromBuffer } from '@open-mercato/core/modules/attachments/lib/createFromBuffer'
+import { buildAttachmentImageUrl, slugifyAttachmentFileName } from '@open-mercato/core/modules/attachments/lib/imageUrls'
 import {
   readEnabledWorkflowCommandIds,
   resolveWorkflowCommandConfigService,
@@ -99,6 +100,14 @@ async function ensureOrganizationLogo(ctx: SeedRunContext, orgKey: SelenaOrgKey)
   return true
 }
 
+export function resolveProductImagePath(sku: string): string | null {
+  const candidates = [
+    path.join(process.cwd(), 'src', 'modules', 'selena_demo', 'seed', 'images', `${sku}.png`),
+    path.join(process.cwd(), 'apps', 'mercato', 'src', 'modules', 'selena_demo', 'seed', 'images', `${sku}.png`),
+  ]
+  return candidates.find((candidate) => fs.existsSync(candidate)) ?? null
+}
+
 export function readDatasheet(fileName: string): string {
   const directory = resolveDatasheetDirectory()
   if (!directory) throw new Error('[internal] Selena demo datasheet directory not found')
@@ -183,7 +192,10 @@ async function findProduct(ctx: SeedRunContext, scope: SelenaScope, sku: string)
 async function ensureProduct(ctx: SeedRunContext, orgKey: SelenaOrgKey, seed: SelenaProductSeed): Promise<SeededProduct> {
   const scope = scopeFor(ctx.tenant, orgKey)
   const existing = await findProduct(ctx, scope, seed.sku)
-  if (existing) return existing
+  if (existing) {
+    await ensureProductImage(ctx, scope, existing.productId, seed.sku)
+    return existing
+  }
   const productRow = await queryFirst(
     ctx.em,
     'select id from catalog_products where tenant_id = ? and organization_id = ? and sku = ? and deleted_at is null limit 1',
@@ -233,7 +245,40 @@ async function ensureProduct(ctx: SeedRunContext, orgKey: SelenaOrgKey, seed: Se
   })
   const seeded = await findProduct(ctx, scope, seed.sku)
   if (!seeded) throw new Error(`[internal] Product ${seed.sku} was not created in ${orgKey}`)
+  await ensureProductImage(ctx, scope, seeded.productId, seed.sku)
   return seeded
+}
+
+async function ensureProductImage(ctx: SeedRunContext, scope: SelenaScope, productId: string, sku: string): Promise<boolean> {
+  const row = await queryFirst(
+    ctx.em,
+    'select default_media_id from catalog_products where id = ? and tenant_id = ? and organization_id = ? limit 1',
+    [productId, scope.tenantId, scope.organizationId],
+  )
+  if (readStringColumn(row, 'default_media_id')) return false
+  const imagePath = resolveProductImagePath(sku)
+  if (!imagePath) {
+    ctx.log(`  product image for ${sku} not found; skipped`)
+    return false
+  }
+  const fileName = `${sku}.png`
+  const attachment = await createAttachmentFromBuffer({
+    em: ctx.em.fork(),
+    dataEngine: ctx.container.resolve<DataEngine>('dataEngine'),
+    tenantId: scope.tenantId,
+    organizationId: scope.organizationId,
+    entityId: SELENA_PRODUCT_ENTITY_ID,
+    recordId: productId,
+    fileName,
+    mimeType: 'image/png',
+    buffer: fs.readFileSync(imagePath),
+  })
+  await runSelenaCommand(ctx.container, scope, 'catalog.products.update', {
+    id: productId,
+    defaultMediaId: attachment.id,
+    defaultMediaUrl: buildAttachmentImageUrl(attachment.id, { slug: slugifyAttachmentFileName(fileName, 'media') }),
+  })
+  return true
 }
 
 async function findCustomerEntityId(ctx: SeedRunContext, scope: SelenaScope, source: string): Promise<string | null> {
