@@ -140,7 +140,7 @@ export default function SelenaInboxPage() {
           tone="warning"
           testId="selena-inbox-next-step"
           eyebrow={t('selena_demo.inbox.next.reviewerEyebrow', 'Waiting for a reviewer')}
-          description={t('selena_demo.inbox.next.reviewerBody', '{customer}, claim {number}: the agents are done. Sign in as the technical advisor or quality manager to decide.', {
+          description={t('selena_demo.inbox.next.reviewerBody', '{customer}, claim {number}: the agents are done. Open the claim and approve or reject the proposal there.', {
             customer: reviewing.customerName,
             number: reviewing.claimNumber ?? '',
           })}

@@ -123,3 +123,9 @@ Patterns taken from the BizDev demo (`feat/bizdev-pipline`, commit 04e7f2a509), 
 - Audit: decrypted command log (`findWithDecryption` on `ActionLog`), summary tiles, agent run feed with tool sentences, vertical timeline.
 - Inbox grouped by act with next-step callout; new status `waiting_for_person` (a review task is open for someone else).
 - Dashboard grouped Speed / Quality / Commercial, claims by country; how-it-works as a pipeline of step cards; lot alert list and detail redesigned.
+
+## Selena brand theme and claim-page decisions (2026-12-10)
+
+- The Selena demo tenant gets the Selena look (navy `#0D237D`, blue accent `#2A4EEF`, Source Sans 3, 4 px corners) and a SELENA block on top of the sidebar. Other tenants keep the default Open Mercato theme. Two injection widgets apply it (`selena-theme` on `backend:layout:top`, `selena-brand` on `backend:sidebar:top`); `globals.css` is untouched.
+- The font comes from Google Fonts, so the CSP must allow it: `OM_CSP_STYLE_ORIGINS=https://fonts.googleapis.com` in `apps/mercato/.env`. Without it the theme falls back to Arial.
+- Review tasks and the drafted customer reply are approved or rejected directly on the claim page; the work inbox and Caseload are no longer needed for the demo.
