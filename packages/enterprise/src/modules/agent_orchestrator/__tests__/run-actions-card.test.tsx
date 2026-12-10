@@ -63,6 +63,55 @@ describe('RunActionsCard', () => {
     )
   })
 
+  it('shows the server-resolved user name and keeps the id in the tooltip', async () => {
+    const actorUserId = '55555555-5555-4555-8555-555555555555'
+    respond(200, {
+      items: [{
+        id: 'action-1',
+        commandId: 'customers.deals.update',
+        actionLabel: 'Update deal',
+        resourceKind: null,
+        resourceId: null,
+        actorUserId,
+        actorUserName: 'Case reviewer',
+        onBehalfOfUserId: null,
+        onBehalfOfUserName: null,
+        sourceKey: 'agent',
+        correlation: {},
+        createdAt: '2026-10-28T10:00:00.000Z',
+      }],
+      total: 1,
+    })
+
+    renderWithProviders(<RunActionsCard runId={RUN_ID} />, { dict })
+
+    expect((await screen.findByText('Case reviewer')).getAttribute('title')).toBe(actorUserId)
+  })
+
+  it('falls back to the short user id when the server resolved no name', async () => {
+    respond(200, {
+      items: [{
+        id: 'log-2',
+        commandId: 'customers.deals.update',
+        actionLabel: 'Update deal',
+        resourceKind: null,
+        resourceId: null,
+        actorUserId: '44444444-4444-4444-8444-444444444444',
+        actorUserName: null,
+        onBehalfOfUserId: null,
+        onBehalfOfUserName: null,
+        sourceKey: 'agent',
+        correlation: {},
+        createdAt: '2026-10-28T10:00:00.000Z',
+      }],
+      total: 1,
+    })
+
+    renderWithProviders(<RunActionsCard runId={RUN_ID} />, { dict })
+
+    expect((await screen.findByText('44444444')).getAttribute('title')).toBe('44444444-4444-4444-8444-444444444444')
+  })
+
   it('opts out of the global forbidden flash so a missing audit permission stays silent', async () => {
     respond(403, { error: 'Forbidden', requiredFeatures: ['audit_logs.view_tenant'] })
 

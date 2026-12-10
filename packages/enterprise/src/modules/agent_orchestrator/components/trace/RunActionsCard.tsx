@@ -16,7 +16,9 @@ export type RunActionRow = {
   resourceKind: string | null
   resourceId: string | null
   actorUserId: string | null
+  actorUserName: string | null
   onBehalfOfUserId: string | null
+  onBehalfOfUserName: string | null
   sourceKey: string | null
   correlation: Record<string, string>
   createdAt: string
@@ -99,13 +101,13 @@ export function RunActionsCard({ runId }: { runId: string }) {
                 {row.actorUserId ? (
                   <div className="flex min-w-0 gap-1">
                     <dt className="text-muted-foreground">{t('agent_orchestrator.traces.actions.columns.actor')}</dt>
-                    <dd className="truncate font-mono text-foreground" title={row.actorUserId}>{shortId(row.actorUserId)}</dd>
+                    <dd className="truncate font-mono text-foreground" title={row.actorUserId}>{row.actorUserName ?? shortId(row.actorUserId)}</dd>
                   </div>
                 ) : null}
                 {row.onBehalfOfUserId ? (
                   <div className="flex min-w-0 gap-1">
                     <dt className="text-muted-foreground">{t('agent_orchestrator.traces.actions.columns.onBehalfOf')}</dt>
-                    <dd className="truncate font-mono text-foreground" title={row.onBehalfOfUserId}>{shortId(row.onBehalfOfUserId)}</dd>
+                    <dd className="truncate font-mono text-foreground" title={row.onBehalfOfUserId}>{row.onBehalfOfUserName ?? shortId(row.onBehalfOfUserId)}</dd>
                   </div>
                 ) : null}
                 {row.correlation.proposalId ? (

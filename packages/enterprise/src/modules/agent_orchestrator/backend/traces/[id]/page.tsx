@@ -457,8 +457,7 @@ function ReasoningCard({
  * A trace that records only "approved" hides the decision: with N ranked
  * alternatives the interesting fact is which one ran and who chose it.
  * `disposition_by` is `rule:threshold` for an auto-approval and the acting
- * user's id otherwise — rendered as-is, because inventing a display name for an
- * id we cannot resolve would be worse than showing the id.
+ * user's id otherwise, shown by the server-resolved `dispositionByName` when available.
  */
 function DispositionCard({ proposals }: { proposals: ProposalView[] }) {
   const t = useT()
@@ -508,7 +507,7 @@ function DispositionCard({ proposals }: { proposals: ProposalView[] }) {
                   ) : auto ? (
                     t('agent_orchestrator.traces.detail.disposedByRule')
                   ) : (
-                    <span className="font-mono text-xs">{proposal.dispositionBy}</span>
+                    <span title={proposal.dispositionBy}>{proposal.dispositionByName ?? proposal.dispositionBy}</span>
                   )}
                 </dd>
                 {options.length > 1 ? (
@@ -1181,7 +1180,7 @@ export default function AgentRunTracePage({ params }: { params?: { id?: string }
                   <RunFilesCard runId={run.id} />
                   <RunActionsCard runId={run.id} />
                   {detail.contextBundle ? <ContextAssembledCard bundle={detail.contextBundle} /> : null}
-                  <RunManifestCard spans={detail.spans} agentVersion={run.agentVersion} />
+                  <RunManifestCard spans={detail.spans} agentVersion={run.agentVersion} userNames={detail.manifestUserNames} />
                 </div>
                 {/* Absence is still stated — it just no longer costs a card each.
                     The copy was right; the footprint was not. */}
