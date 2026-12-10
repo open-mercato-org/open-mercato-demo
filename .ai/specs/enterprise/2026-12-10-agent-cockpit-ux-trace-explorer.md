@@ -92,6 +92,10 @@ Each step is one commit and leaves the app working.
 6. Agent Overview: recent runs card.
 7. Agents registry: description under the agent name.
 8. Traces list: agent label + id, tokens column.
+9. Fleet overview: agents with no runs in the window fold behind a
+   "Show N idle agents" toggle in the Agent trust panel.
 
 ## Changelog
 - 2026-12-10: Spec written; implementation follows step by step on the demo branch.
+- 2026-12-10: Steps 1–9 implemented, one commit per step (e2987b9bd0 … aaab2db8a1);
+  step 7 also adds Tools and Avg duration columns to the registry.
