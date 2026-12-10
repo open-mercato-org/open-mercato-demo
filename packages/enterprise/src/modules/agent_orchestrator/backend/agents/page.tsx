@@ -10,7 +10,6 @@ import { DataTable } from '@open-mercato/ui/backend/DataTable'
 import type { FilterDef, FilterValues } from '@open-mercato/ui/backend/FilterBar'
 import { RowActions } from '@open-mercato/ui/backend/RowActions'
 import { LoadingMessage, ErrorMessage } from '@open-mercato/ui/backend/detail'
-import { EmptyState } from '@open-mercato/ui/primitives/empty-state'
 import { Avatar } from '@open-mercato/ui/primitives/avatar'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { StatusBadge, type StatusMap } from '@open-mercato/ui/primitives/status-badge'
@@ -32,6 +31,7 @@ import { Chip, TYPE_ICON, AGENT_TYPE_ICON, RUNTIME_ICON, AUTONOMY_ICON, agentAva
 import { isAgentPreviewUiEnabled } from '../../lib/featureFlags'
 import { AGENT_TYPE_UNDECLARED, collectAgentTagOptions, filterAgentRows } from './agentListFilters'
 import type { AgentType } from '../../data/validators'
+import { IllustratedEmptyState } from '../../components/IllustratedEmptyState'
 
 const AGENT_TYPE_VALUES: readonly AgentType[] = ['researcher', 'decision_maker', 'action']
 
@@ -485,7 +485,7 @@ export default function AgentsRegistryPage() {
         </div>
 
         {rows.length === 0 ? (
-          <EmptyState
+          <IllustratedEmptyState
             title={t('agent_orchestrator.agents.list.empty')}
             description={t('agent_orchestrator.agents.list.emptyDescription')}
           />

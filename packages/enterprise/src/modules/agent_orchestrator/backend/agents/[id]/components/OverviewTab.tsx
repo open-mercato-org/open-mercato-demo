@@ -11,6 +11,7 @@ import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { DashCard, NoticeBanner } from './workspacePrimitives'
 import { formatDurationMs, formatTimeShort, formatTokens } from '../../../../components/types'
 import { outcomeVariant, runVolumeByDay, titleCase, type AgentMetrics, type WorkspaceTab } from './workspaceShared'
+import { IllustratedEmptyState } from '../../../../components/IllustratedEmptyState'
 
 type EvalSection = 'assertions' | 'cases' | 'runs'
 
@@ -142,7 +143,7 @@ export function OverviewTab({ agentId, metrics, runs, active, onNavigate }: Over
         ) : null}
         <DashCard title={t('agent_orchestrator.agentDetail.runVolume.title', 'Run volume · last 14 days')}>
           {metrics.runCount === 0 ? (
-            <p className="text-sm text-muted-foreground">{t('agent_orchestrator.agentDetail.recent.empty', 'No runs yet for this agent.')}</p>
+            <IllustratedEmptyState compact title={t('agent_orchestrator.agentDetail.recent.empty', 'No runs yet for this agent.')} />
           ) : (
             <div className="flex h-24 items-end gap-1" role="img" aria-label={t('agent_orchestrator.agentDetail.runVolume.title', 'Run volume · last 14 days')}>
               {spark.map((count, index) => (

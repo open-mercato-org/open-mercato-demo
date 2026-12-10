@@ -6,11 +6,11 @@ import { StatusBadge } from '@open-mercato/ui/primitives/status-badge'
 import { SegmentedControl, SegmentedControlItem } from '@open-mercato/ui/primitives/segmented-control'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@open-mercato/ui/primitives/table'
-import { EmptyState } from '@open-mercato/ui/primitives/empty-state'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import { ConfidenceFaceValue } from '../../../../components/cockpitStatus'
 import { formatDurationMs, formatTimeShort, formatTokens } from '../../../../components/types'
 import { buildRunRows, outcomeVariant, titleCase } from './workspaceShared'
+import { IllustratedEmptyState } from '../../../../components/IllustratedEmptyState'
 
 type Facet = 'all' | 'errors' | 'overridden'
 
@@ -56,7 +56,7 @@ export function ActivityTab({ agentId, runs, proposals }: ActivityTabProps) {
 
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         {filtered.length === 0 ? (
-          <EmptyState
+          <IllustratedEmptyState
             variant="subtle"
             title={t('agent_orchestrator.agentDetail.recent.empty', 'No runs yet for this agent.')}
             description={t(

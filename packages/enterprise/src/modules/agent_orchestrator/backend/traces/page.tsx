@@ -11,7 +11,6 @@ import { Avatar } from '@open-mercato/ui/primitives/avatar'
 import { agentAvatarIcon } from '../../components/agentChips'
 import { useAgentIconMap } from '../../components/useAgentIcons'
 import { StatusBadge } from '@open-mercato/ui/primitives/status-badge'
-import { EmptyState } from '@open-mercato/ui/primitives/empty-state'
 import { SegmentedControl, SegmentedControlItem } from '@open-mercato/ui/primitives/segmented-control'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@open-mercato/ui/primitives/select'
 import { SearchInput } from '@open-mercato/ui/primitives/search-input'
@@ -35,6 +34,7 @@ import {
 } from '../../components/serverSort'
 import { normalizeRunIdPrefix } from '../../data/validators'
 import { readTracesUrlFilters, type TracesFacetKey } from '../../components/tracesUrlFilters'
+import { IllustratedEmptyState } from '../../components/IllustratedEmptyState'
 
 type RunsResponse = { items?: Array<Record<string, unknown>>; total?: number; totalPages?: number; totalIsCapped?: boolean }
 type WindowKey = '24h' | '7d' | '30d'
@@ -392,7 +392,8 @@ export default function AgentTracesPage() {
         ) : error ? (
           <ErrorMessage label={error} />
         ) : showEmpty ? (
-          <EmptyState
+          <IllustratedEmptyState
+            kind="mercato-search"
             title={t('agent_orchestrator.traces.empty')}
             description={t('agent_orchestrator.traces.emptyDescription')}
           />
