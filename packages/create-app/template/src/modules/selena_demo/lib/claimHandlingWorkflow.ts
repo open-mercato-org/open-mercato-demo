@@ -63,6 +63,15 @@ function invokeAgent(
   return { activityId, activityName, activityType: 'INVOKE_AGENT', retryPolicy: AGENT_RETRY, config }
 }
 
+const CLAIM_PROCESS_SUBJECT = {
+  subjectType: 'warranty_claim',
+  subjectId: '{{context.claimId}}',
+  subjectLabel: '{{context.intake.result.subject.subjectLabel}}',
+  valueMinor: '{{context.intake.result.subject.valueMinor}}',
+  currency: '{{context.intake.result.subject.currency}}',
+  facets: '{{context.intake.result.subject.facets}}',
+}
+
 const prepareInput = {
   claimId: '{{context.claimId}}',
 }
@@ -127,6 +136,7 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
         activities: [
           invokeAgent('invoke_researcher', 'researcher', {
             agentId: SELENA_RESEARCHER_AGENT_ID,
+            subject: CLAIM_PROCESS_SUBJECT,
             input: { claimId: '{{context.claimId}}' },
             onResult: { alwaysAsk: true },
             outputMapping: { evidence: 'data' },
@@ -142,6 +152,7 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
         activities: [
           invokeAgent('invoke_decider', 'decider', {
             agentId: SELENA_DECIDER_AGENT_ID,
+            subject: CLAIM_PROCESS_SUBJECT,
             input: deciderInput,
             onResult: { alwaysAsk: true },
             outputMapping: { decision: 'data' },
@@ -206,6 +217,7 @@ export function buildClaimHandlingWorkflowDefinition(): WorkflowDefinitionData {
         activities: [
           invokeAgent('invoke_communicator', 'communicator', {
             agentId: SELENA_COMMUNICATOR_AGENT_ID,
+            subject: CLAIM_PROCESS_SUBJECT,
             input: {
               claimId: '{{context.claimId}}',
               evidence: '{{context.evidence}}',

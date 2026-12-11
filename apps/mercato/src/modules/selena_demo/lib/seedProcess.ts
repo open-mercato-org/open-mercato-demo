@@ -15,12 +15,15 @@ import {
   SELENA_LOT_ALERT_WORKFLOW_ID,
   SELENA_PRIMARY_ORG_KEY,
   selenaClaimWorkflowId,
+  SELENA_DEMO_CURRENCY,
   SELENA_DEMO_MODULE_ID,
   SELENA_ORGS,
 } from './constants'
 import { buildClaimHandlingWorkflowDefinition, SELENA_CLAIM_MILESTONES } from './claimHandlingWorkflow'
 import { buildLotAlertWorkflowDefinition, SELENA_LOT_ALERT_MILESTONES, SELENA_LOT_ALERT_TRIGGER_EVENT } from './lotAlertWorkflow'
 import type { SeedLogger, SelenaTenantState } from './seedTenant'
+
+const HOUR_MS = 60 * 60 * 1000
 
 export const SELENA_CLAIM_TRIGGER_EVENT = 'warranty_claims.claim.submitted'
 
@@ -47,6 +50,17 @@ export function buildClaimProcessDefinitionInput(workflowId: string) {
     triggers,
     milestones: SELENA_CLAIM_MILESTONES.map((milestone) => ({ ...milestone })),
     uiMetadata: { module: SELENA_DEMO_MODULE_ID },
+    goal: 'Resolve winter warranty claims within 48 h, with at least 60% closed on the AI proposal alone and under 0.10 USD of AI per claim.',
+    kpis: [
+      { id: 'sla', indicator: 'sla_attainment', target: 0.9, warnAt: 0.8, slaHours: 48 },
+      { id: 'ai_resolution', indicator: 'ai_resolution_rate', target: 0.6, warnAt: 0.45 },
+      { id: 'e2e_time', indicator: 'e2e_resolution_time', target: 24 * HOUR_MS, warnAt: 48 * HOUR_MS, statistic: 'p95' },
+      { id: 'cost_per_case', indicator: 'cost_per_case', target: 100_000, warnAt: 200_000, statistic: 'avg' },
+      { id: 'correctness', indicator: 'correctness', target: 0.85, warnAt: 0.7 },
+      { id: 'user_edits', indicator: 'max_user_edits', target: 1, warnAt: 2, statistic: 'p95' },
+      { id: 'value_to_cost', indicator: 'value_to_cost', target: 2000, warnAt: 1000 },
+    ],
+    valueModel: { kind: 'subject_value', currency: SELENA_DEMO_CURRENCY, label: 'Claim value handled' },
     enabled: true,
   })
 }
@@ -79,6 +93,13 @@ export function buildLotAlertProcessDefinitionInput() {
     triggers,
     milestones: SELENA_LOT_ALERT_MILESTONES.map((milestone) => ({ ...milestone })),
     uiMetadata: { module: SELENA_DEMO_MODULE_ID },
+    goal: 'Contain a defective production lot within one working day of the cluster signal, with the quality manager deciding on an AI summary.',
+    kpis: [
+      { id: 'sla', indicator: 'sla_attainment', target: 0.95, warnAt: 0.85, slaHours: 24 },
+      { id: 'e2e_time', indicator: 'e2e_resolution_time', target: 8 * HOUR_MS, warnAt: 24 * HOUR_MS, statistic: 'p95' },
+      { id: 'cost_per_case', indicator: 'cost_per_case', target: 200_000, warnAt: 400_000, statistic: 'avg' },
+      { id: 'correctness', indicator: 'correctness', target: 0.8, warnAt: 0.6 },
+    ],
     enabled: true,
   })
 }
@@ -128,7 +149,9 @@ async function ensureProcessDefinition(
     workflowId,
     deletedAt: null,
   })
+  const keepsOwnGoal = Boolean(existing && (existing.goal || (existing.kpis && existing.kpis.length > 0)))
   const values = {
+    ...(keepsOwnGoal ? {} : { goal: input.goal ?? null, kpis: input.kpis ?? [], valueModel: input.valueModel ?? null }),
     name: input.name,
     description: input.description ?? null,
     workflowId,

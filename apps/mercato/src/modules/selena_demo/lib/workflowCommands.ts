@@ -55,6 +55,47 @@ export async function readClaimStatus(em: EntityManager, scope: SelenaCommandSco
   return { status: readStringColumn(row, 'status'), customerId: readStringColumn(row, 'customer_id') }
 }
 
+export type ClaimProcessSubject = {
+  subjectType: 'warranty_claim'
+  subjectId: string
+  subjectLabel: string | null
+  valueMinor: number | null
+  currency: string | null
+  facets: Record<string, string>
+}
+
+function toIsoString(value: unknown): string | null {
+  if (value == null) return null
+  const parsed = value instanceof Date ? value : new Date(String(value))
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+}
+
+export async function readClaimProcessSubject(em: EntityManager, scope: SelenaCommandScope, claimId: string): Promise<ClaimProcessSubject | null> {
+  const row = await queryFirst<Record<string, unknown>>(
+    em,
+    `select claim_number, claim_type, channel, priority, reason_code, currency_code, total_claimed_amount, sla_due_at
+       from warranty_claims where id = ? and tenant_id = ? and organization_id = ? and deleted_at is null`,
+    [claimId, scope.tenantId, scope.organizationId],
+  )
+  if (!row) return null
+  const amount = row.total_claimed_amount == null ? null : Number(row.total_claimed_amount)
+  const facets: Record<string, string> = {}
+  for (const [facet, column] of [['claimType', 'claim_type'], ['channel', 'channel'], ['priority', 'priority'], ['reasonCode', 'reason_code']] as const) {
+    const value = readStringColumn(row, column)
+    if (value) facets[facet] = value
+  }
+  const slaDueAt = toIsoString(row.sla_due_at)
+  if (slaDueAt) facets.slaDueAt = slaDueAt
+  return {
+    subjectType: 'warranty_claim',
+    subjectId: claimId,
+    subjectLabel: readStringColumn(row, 'claim_number'),
+    valueMinor: amount != null && Number.isFinite(amount) ? Math.round(amount * 100) : null,
+    currency: readStringColumn(row, 'currency_code'),
+    facets,
+  }
+}
+
 export async function ensureClaimInReview(
   ctx: CommandRuntimeContext,
   em: EntityManager,

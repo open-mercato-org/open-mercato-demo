@@ -24,9 +24,11 @@ import {
   evaluateGateForWorkflow,
   extractReplyFromProposalPayload,
   findBlockedIntegrityRuleIds,
+  readClaimProcessSubject,
   readClaimStatus,
   recordCustomerReply,
   resolveCommandScope,
+  type ClaimProcessSubject,
   type SelenaNotifier,
 } from '../lib/workflowCommands'
 import { SELENA_REPLY_RECORDED_NOTIFICATION, notificationTypes } from '../notifications'
@@ -51,13 +53,14 @@ const notifyReplyRecorded: SelenaNotifier = async ({ container, scope, claimId, 
   )
 }
 
-const startReviewCommand: CommandHandler<unknown, { claimId: string; status: string }> = {
+const startReviewCommand: CommandHandler<unknown, { claimId: string; status: string; subject: ClaimProcessSubject | null }> = {
   id: 'selena_demo.claim.start_review',
   async execute(rawInput, ctx) {
     const input = claimStartReviewInputSchema.parse(rawInput)
     const scope = resolveCommandScope(ctx)
     const status = await ensureClaimInReview(ctx, forkEm(ctx), scope, input.claimId)
-    return { claimId: input.claimId, status }
+    const subject = await readClaimProcessSubject(forkEm(ctx), scope, input.claimId)
+    return { claimId: input.claimId, status, subject }
   },
 }
 

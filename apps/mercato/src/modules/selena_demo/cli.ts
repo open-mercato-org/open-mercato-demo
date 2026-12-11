@@ -7,10 +7,11 @@ import { getCliModules } from '@open-mercato/shared/modules/registry'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import type { RbacService } from '@open-mercato/core/modules/auth/services/rbacService'
 import { resolveSelenaDemoPasswords, SelenaDemoPasswordsMissingError } from './lib/env'
-import { ensureSelenaTenant, findSelenaOrgIds, findSelenaTenantId } from './lib/seedTenant'
+import { ensureSelenaTenant, findSelenaOrgIds, findSelenaTenantId, findUserIdByEmail } from './lib/seedTenant'
 import { seedSelenaData } from './lib/seedData'
 import { seedSelenaClaimProcess } from './lib/seedProcess'
 import { seedSelenaHistory } from './lib/seedHistory'
+import { seedSelenaProcessKpiHistory } from './lib/seedProcessHistory'
 import { resetSelenaTenantData } from './lib/reset'
 import { collectSelenaStatus } from './lib/status'
 import { receiveSelenaInboundEmail } from './lib/inbound'
@@ -24,7 +25,7 @@ import { retryFailedSelenaWorkflows } from './lib/retry'
 import { readSelenaDemoSettings, writeSelenaDemoSettings } from './lib/settings'
 import { LOT_ALERT_DECISION_KEYS, selenaFixtureIdSchema, SELENA_FIXTURE_IDS } from './data/validators'
 import { SETTING_KEYS, parseLotAlertDecisions, parseSettingAssignments } from './lib/cliArgs'
-import { SELENA_PRIMARY_ORG_KEY, SELENA_TENANT_NAME } from './lib/constants'
+import { SELENA_ADMIN_USER, SELENA_PRIMARY_ORG_KEY, SELENA_TENANT_NAME } from './lib/constants'
 
 function log(message: string): void {
   console.log(`[selena_demo] ${message}`)
@@ -45,6 +46,7 @@ async function runSeed(): Promise<void> {
   await seedSelenaData({ em, container, tenant, log })
   await seedSelenaClaimProcess({ em, container, tenant, log })
   await seedSelenaHistory({ em, container, tenant, log })
+  await seedSelenaProcessKpiHistory({ em, tenantId: tenant.tenantId, orgIds: tenant.orgIds, adminUserId: tenant.adminUserId, log })
   await container.resolve<RbacService>('rbacService').invalidateTenantCache(tenant.tenantId)
   log(`Seed complete for tenant ${tenant.tenantId}`)
 }
@@ -325,4 +327,22 @@ const retry: ModuleCli = {
   },
 }
 
-export default [seed, reset, status, inject, inspect, approve, close, settings, alerts, approveAlert, retry]
+const kpiHistory: ModuleCli = {
+  command: 'kpi-history',
+  help: 'Add 90 days of claim process history (cases, agent runs, costs, proposals, corrections) so process KPIs and their analysis have data. Idempotent.',
+  async run() {
+    const container = await createRequestContainer()
+    const em = container.resolve<EntityManager>('em')
+    const tenantId = await requireTenantId(em)
+    if (!tenantId) return
+    const adminUserId = await findUserIdByEmail(em, tenantId, SELENA_ADMIN_USER.email)
+    if (!adminUserId) {
+      console.error('[selena_demo] The demo admin user was not found. Run "yarn mercato selena_demo seed" first.')
+      process.exitCode = 1
+      return
+    }
+    await seedSelenaProcessKpiHistory({ em, tenantId, orgIds: await findSelenaOrgIds(em, tenantId), adminUserId, log })
+  },
+}
+
+export default [seed, reset, status, inject, inspect, approve, close, settings, alerts, approveAlert, retry, kpiHistory]
