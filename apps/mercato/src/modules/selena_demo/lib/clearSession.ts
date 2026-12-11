@@ -2,11 +2,15 @@ import type { EntityManager } from '@mikro-orm/postgresql'
 import { SELENA_DEMO_MODULE_ID } from './constants'
 import { queryFirst, queryRows, type SqlParam } from './db'
 import { SELENA_LOT_ALERT_CONFIG_PREFIX } from './lotAlerts'
+import { SELENA_KPI_HISTORY_TRIGGER } from './processHistory'
+import { LEAD_WORKFLOW_ID } from './leadProcess'
 import { SELENA_GOODWILL_CONFIG_PREFIX } from './remedies'
 
 /**
- * Clears what a demo run created on top of the seed, keeping the seeded data,
- * the KPI history and every configuration change (agent settings, process
+ * Clears what a demo run created on top of the seed, plus the optional claim
+ * process KPI history (`kpi-history`), so the claim agents start with no runs,
+ * traces or processes. It keeps the seeded data, the lead process history and
+ * every configuration change (agent settings, process
  * goals, roles, channels). A demo claim is any claim that is not a seeded
  * historical one (`external_ref` `HIST-*`); the seed never starts workflow
  * instances, so every workflow instance in the tenant, and every agent run,
@@ -29,6 +33,7 @@ const DEMO_MESSAGES = `select id from messages where tenant_id = ? and (
   or id in (select message_id from message_objects where entity_module = 'selena_demo' and entity_type = 'claim' and entity_id in (${DEMO_CLAIMS}))
 )`
 const DEMO_CLAIM_ATTACHMENTS = `select id from attachments where tenant_id = ? and entity_id = 'warranty_claims:warranty_claim' and record_id in (select id::text from warranty_claims where tenant_id = ? and coalesce(external_ref, '') not like '${SELENA_HISTORICAL_CLAIM_REF_PATTERN}')`
+const CLAIM_KPI_HISTORY_WORKFLOWS = `select workflow_instance_id from process_instances where tenant_id = ? and idempotency_key like '${SELENA_KPI_HISTORY_TRIGGER}:%'`
 const DEMO_CUSTOMER_COMMENTS = 'select id from customer_comments where tenant_id = ? and created_at >= ?'
 const DEMO_AI_RUNS = `select id from ai_agent_runs where tenant_id = ? and agent_id like 'selena\\_demo.%' and created_at >= ?`
 const DEMO_NOTIFICATION_MODULES = ['selena_demo', 'agent_orchestrator', 'warranty_claims', 'workflows'] as const
@@ -70,6 +75,10 @@ function searchIndexSteps(entityType: string, ids: string, idSlots: Slot[]): Cle
 const textIds = (sql: string) => sql.replace(/^select id from/, 'select id::text from')
 
 export const SELENA_CLEAR_SESSION_STEPS: readonly ClearStep[] = [
+  step('agent_corrections', `tenant_id = ? and workflow_instance_id in (${CLAIM_KPI_HISTORY_WORKFLOWS})`),
+  step('agent_proposals', `tenant_id = ? and workflow_instance_id in (${CLAIM_KPI_HISTORY_WORKFLOWS})`),
+  step('agent_runs', `tenant_id = ? and workflow_instance_id in (${CLAIM_KPI_HISTORY_WORKFLOWS})`),
+  step('process_instances', `tenant_id = ? and idempotency_key like '${SELENA_KPI_HISTORY_TRIGGER}:%'`),
   step('agent_tool_calls', `tenant_id = ? and agent_run_id in (${DEMO_RUNS})`),
   step('agent_spans', `tenant_id = ? and agent_run_id in (${DEMO_RUNS})`),
   step('agent_eval_results', `tenant_id = ? and agent_run_id in (${DEMO_RUNS})`),
@@ -112,6 +121,8 @@ export const SELENA_CLEAR_SESSION_STEPS: readonly ClearStep[] = [
   timedStep('ai_agent_run_steps', `tenant_id = ? and run_id in (${DEMO_AI_RUNS})`, ['tenant', 'tenant', 'since']),
   timedStep('ai_agent_runs', `id in (${DEMO_AI_RUNS})`, ['tenant', 'since']),
   timedStep('ai_token_usage_events', `tenant_id = ? and agent_id like 'selena\\_demo.%' and created_at >= ?`, ['tenant', 'since']),
+  step('agent_metric_rollups', `tenant_id = ? and agent_id like 'selena\\_demo.%'`),
+  step('workflow_definition_metric_rollups', `tenant_id = ? and workflow_id like 'selena\\_demo\\_%' and workflow_id <> '${LEAD_WORKFLOW_ID}'`),
   timedStep(
     'notifications',
     `tenant_id = ? and created_at >= ? and source_module in (${DEMO_NOTIFICATION_MODULES.map((module) => `'${module}'`).join(', ')})`,

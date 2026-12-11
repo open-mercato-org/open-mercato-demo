@@ -114,6 +114,7 @@ yarn mercato selena_demo retry [workflowInstanceId]   # replay failed runs, or o
 yarn mercato selena_demo reset     # delete demo-tenant business data, then seed (run from apps/mercato)
 yarn mercato selena_demo clear-session [--apply]   # remove only what demo runs created; dry run without --apply
 yarn mercato selena_demo seed-lead-process         # add the lead qualification process with two months of history
+yarn mercato selena_demo kpi-history               # optional claim process history (not part of seed; clear-session removes it)
 ```
 
 ## Starting a demo again without a reset
@@ -125,7 +126,8 @@ yarn mercato selena_demo seed-lead-process         # add the lead qualification 
   - claim messages, the replacement orders and credit memos of the deleted claims, and their goodwill entries;
   - lot alerts, the goodwill customer note, reply translator runs and module notifications from the first demo activity on.
 - **Restored:** held lots go back to `available`, and claim number sequences continue after the seeded history.
-- **Kept:** the seed, the KPI history of both processes, agent settings, process goals, roles, channels and audit logs.
+- **Also removed:** the optional claim process KPI history (`kpi-history`), so the claim agents show no runs, traces or process cases before the demo starts. `seed` no longer adds it.
+- **Kept:** the seed, the lead process history, agent settings, process goals, roles, channels and audit logs.
 
 Stop the queue workers first if a workflow task SLA timer is pending (`.mercato/queue/workflow-activities`); a timer for a deleted task fails harmlessly otherwise. Stored attachment files stay on disk.
 

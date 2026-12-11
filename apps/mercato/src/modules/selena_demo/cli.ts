@@ -48,7 +48,6 @@ async function runSeed(): Promise<void> {
   await seedSelenaData({ em, container, tenant, log })
   await seedSelenaClaimProcess({ em, container, tenant, log })
   await seedSelenaHistory({ em, container, tenant, log })
-  await seedSelenaProcessKpiHistory({ em, tenantId: tenant.tenantId, orgIds: tenant.orgIds, adminUserId: tenant.adminUserId, log })
   await seedSelenaLeadProcess({ em, container, tenant, log })
   await container.resolve<RbacService>('rbacService').invalidateTenantCache(tenant.tenantId)
   log(`Seed complete for tenant ${tenant.tenantId}`)
@@ -136,7 +135,7 @@ const seedLeadProcess: ModuleCli = {
 
 const clearSession: ModuleCli = {
   command: 'clear-session',
-  help: 'Remove what demo runs created on top of the seed (demo claims, their workflows, agent runs, proposals, messages, notifications, lot holds, goodwill and lot alert state), keeping seeded data, KPI history and configuration. Dry run unless --apply.',
+  help: 'Remove what demo runs created on top of the seed (demo claims, their workflows, agent runs, proposals, messages, notifications, lot holds, goodwill and lot alert state) and the claim KPI history, so the claim agents start from zero; keeps seeded data, the lead process and configuration. Dry run unless --apply.',
   async run(argv) {
     const apply = argv.includes('--apply')
     const container = await createRequestContainer()
@@ -375,7 +374,7 @@ const retry: ModuleCli = {
 
 const kpiHistory: ModuleCli = {
   command: 'kpi-history',
-  help: 'Add 90 days of claim process history (cases, agent runs, costs, proposals, corrections) so process KPIs and their analysis have data. Idempotent.',
+  help: 'Optional: add 90 days of claim process history (cases, agent runs, costs, proposals, corrections) so process KPIs and their analysis have data. Not part of seed; clear-session removes it. Idempotent.',
   async run() {
     const container = await createRequestContainer()
     const em = container.resolve<EntityManager>('em')
