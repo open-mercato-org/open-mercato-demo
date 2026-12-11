@@ -255,6 +255,9 @@ const crud = makeCrudRoute<
       'outcome_schema',
       'triggers',
       'milestones',
+      'goal',
+      'kpis',
+      'value_model',
       'ui_metadata',
       'enabled',
       'organization_id',
@@ -293,6 +296,9 @@ const crud = makeCrudRoute<
         outcomeSchema: input.outcomeSchema ?? null,
         triggers: input.triggers ?? [],
         milestones: input.milestones ?? [],
+        goal: input.goal ?? null,
+        kpis: input.kpis ?? [],
+        valueModel: input.valueModel ?? null,
         uiMetadata: input.uiMetadata ?? null,
         enabled: input.enabled ?? true,
         createdBy: ctx.auth?.sub ?? null,
@@ -313,6 +319,9 @@ const crud = makeCrudRoute<
       if (input.outcomeSchema !== undefined) row.outcomeSchema = input.outcomeSchema ?? null
       if (input.triggers !== undefined) row.triggers = input.triggers
       if (input.milestones !== undefined) row.milestones = input.milestones
+      if (input.goal !== undefined) row.goal = input.goal ?? null
+      if (input.kpis !== undefined) row.kpis = input.kpis as Array<Record<string, unknown>>
+      if (input.valueModel !== undefined) row.valueModel = (input.valueModel ?? null) as Record<string, unknown> | null
       if (input.uiMetadata !== undefined) row.uiMetadata = input.uiMetadata ?? null
       if (input.enabled !== undefined) row.enabled = input.enabled
     },

@@ -3,6 +3,7 @@ import { parseBooleanToken } from '@open-mercato/shared/lib/boolean'
 import { AGENT_ICON_NAMES } from './agentIcons'
 import { AGENT_TAG_MAX_LENGTH, AGENT_TAGS_MAX_COUNT } from './agentTags'
 import { isValidIntegrityPath } from '../lib/guardrails/integrity/paths'
+import { KPI_INDICATORS, KPI_STATISTICS, KPI_WINDOWS, VALUE_MODEL_KINDS } from '../lib/processes/kpis/indicators'
 import { aiAgentHttpCallSettingsSchema } from '@open-mercato/ai-assistant/modules/ai_assistant/lib/agent-call-contract'
 
 /**
@@ -2026,6 +2027,39 @@ export const processSingleAgentSchema = z.object({
 })
 export type ProcessSingleAgent = z.infer<typeof processSingleAgentSchema>
 
+export const processKpiSchema = z
+  .object({
+    id: z.string().trim().min(1).max(64).regex(/^[a-z0-9_-]+$/i),
+    indicator: z.enum(KPI_INDICATORS),
+    target: z.number().finite().min(0),
+    warnAt: z.number().finite().min(0).nullable().optional(),
+    direction: z.enum(['min', 'max']).nullable().optional(),
+    statistic: z.enum(KPI_STATISTICS).nullable().optional(),
+    slaHours: z.number().finite().positive().max(24 * 365).nullable().optional(),
+    label: z.string().trim().max(120).nullable().optional(),
+  })
+export type ProcessKpiInput = z.infer<typeof processKpiSchema>
+
+export const processKpisSchema = z
+  .array(processKpiSchema)
+  .max(20)
+  .refine((kpis) => new Set(kpis.map((kpi) => kpi.id)).size === kpis.length, { message: 'agent_orchestrator.kpi.errors.duplicateId' })
+
+export const processValueModelSchema = z
+  .object({
+    kind: z.enum(VALUE_MODEL_KINDS),
+    amountMinor: z.number().int().min(0).max(1_000_000_000_000).nullable().optional(),
+    percent: z.number().finite().min(0).max(1000).nullable().optional(),
+    currency: z.string().trim().length(3).toUpperCase().nullable().optional(),
+    label: z.string().trim().max(120).nullable().optional(),
+  })
+  .refine((value) => value.kind !== 'fixed_per_case' || value.amountMinor != null, { message: 'agent_orchestrator.kpi.errors.amountRequired', path: ['amountMinor'] })
+  .refine((value) => value.kind !== 'percent_of_subject' || value.percent != null, { message: 'agent_orchestrator.kpi.errors.percentRequired', path: ['percent'] })
+
+export const processKpiQuerySchema = z.object({
+  window: z.enum(KPI_WINDOWS).default('30d'),
+})
+
 const processDefinitionShape = {
   name: z.string().min(1).max(255),
   description: z.string().max(4000).nullable().optional(),
@@ -2050,6 +2084,9 @@ const processDefinitionShape = {
   grantedFeatures: z.array(z.string().min(1).max(200)).max(200).optional(),
   triggers: processTriggersSchema.optional(),
   milestones: processMilestonesSchema.optional(),
+  goal: z.string().trim().max(2000).nullable().optional(),
+  kpis: processKpisSchema.optional(),
+  valueModel: processValueModelSchema.nullable().optional(),
   uiMetadata: z.record(z.string(), z.unknown()).nullable().optional(),
   enabled: z.boolean().optional(),
 }
