@@ -111,7 +111,7 @@ type WorkflowSeed = {
   grantedFeatures: readonly string[]
 }
 
-async function ensureWorkflowDefinition(
+export async function ensureWorkflowDefinition(
   container: AppContainer,
   em: EntityManager,
   tenant: SelenaTenantState,
@@ -136,7 +136,7 @@ async function ensureWorkflowDefinition(
   if (!result.ok) throw new Error('[internal] A workflow with a Selena workflow id exists and is owned by someone else')
 }
 
-async function ensureProcessDefinition(
+export async function ensureProcessDefinition(
   em: EntityManager,
   tenant: SelenaTenantState,
   organizationId: string,

@@ -112,7 +112,32 @@ yarn mercato selena_demo alerts    # lot quality alerts
 yarn mercato selena_demo approve-alert L2611-0457 [--reject | --reject-lotBlock | --reject-qualitySummary | --reject-labTask]
 yarn mercato selena_demo retry [workflowInstanceId]   # replay failed runs, or one run parked after an agent step
 yarn mercato selena_demo reset     # delete demo-tenant business data, then seed (run from apps/mercato)
+yarn mercato selena_demo clear-session [--apply]   # remove only what demo runs created; dry run without --apply
+yarn mercato selena_demo seed-lead-process         # add the lead qualification process with two months of history
 ```
+
+## Starting a demo again without a reset
+
+`clear-session` removes what demo runs added on top of the seed and keeps the rest:
+- **Removed:**
+  - claims that are not seeded history (`external_ref` other than `HIST-*`), with their lines, events, attachments and search index rows;
+  - every workflow instance in the tenant (the seed starts none), together with the agent runs, spans, tool calls, evals, guardrail checks, proposals, corrections, process instances and user tasks bound to one;
+  - claim messages, the replacement orders and credit memos of the deleted claims, and their goodwill entries;
+  - lot alerts, the goodwill customer note, reply translator runs and module notifications from the first demo activity on.
+- **Restored:** held lots go back to `available`, and claim number sequences continue after the seeded history.
+- **Kept:** the seed, the KPI history of both processes, agent settings, process goals, roles, channels and audit logs.
+
+Stop the queue workers first if a workflow task SLA timer is pending (`.mercato/queue/workflow-activities`); a timer for a deleted task fails harmlessly otherwise. Stored attachment files stay on disk.
+
+## Lead qualification process (KPI showcase)
+
+`seed-lead-process` (also part of `seed`) adds "Inbound lead qualification" to Selena Polska. It uses the example sales agents `deals.web_researcher`, `deals.company_researcher` with its sub-agent `deals.revenue_estimator`, and `deals.health_check`, with nine KPIs, a goal and a 4 % pipeline value model. Its workflow has no trigger and never runs.
+
+It simulates 300 leads over about 62 working days, each run priced with the catalog rates of its model. Two changes are built into the history:
+- **About 38 days ago:** the company researcher moves from claude-opus-5 to claude-sonnet-5-5, and cost per lead drops from about 0.16 to 0.095 USD.
+- **About 24 days ago:** a playbook fix halves the edits and turns on auto-approval at 0.9 confidence.
+
+Self-service, p95 time and correctness stay just under target, so the insights have something to explain. The seed is idempotent per lead key; to regenerate the history, delete the `selena_demo.lead_history:*` process instances and the runs, proposals and corrections with their workflow instance ids.
 
 ## UI pass (2026-12-10)
 

@@ -12,7 +12,9 @@ import { seedSelenaData } from './lib/seedData'
 import { seedSelenaClaimProcess } from './lib/seedProcess'
 import { seedSelenaHistory } from './lib/seedHistory'
 import { seedSelenaProcessKpiHistory } from './lib/seedProcessHistory'
+import { seedSelenaLeadProcess } from './lib/seedLeadProcess'
 import { resetSelenaTenantData } from './lib/reset'
+import { clearSelenaDemoSession } from './lib/clearSession'
 import { collectSelenaStatus } from './lib/status'
 import { receiveSelenaInboundEmail } from './lib/inbound'
 import { loadSelenaClaim } from './lib/claimData'
@@ -47,6 +49,7 @@ async function runSeed(): Promise<void> {
   await seedSelenaClaimProcess({ em, container, tenant, log })
   await seedSelenaHistory({ em, container, tenant, log })
   await seedSelenaProcessKpiHistory({ em, tenantId: tenant.tenantId, orgIds: tenant.orgIds, adminUserId: tenant.adminUserId, log })
+  await seedSelenaLeadProcess({ em, container, tenant, log })
   await container.resolve<RbacService>('rbacService').invalidateTenantCache(tenant.tenantId)
   log(`Seed complete for tenant ${tenant.tenantId}`)
 }
@@ -104,6 +107,49 @@ const reset: ModuleCli = {
     } catch (error) {
       handleCliError(error)
     }
+  },
+}
+
+const seedLeadProcess: ModuleCli = {
+  command: 'seed-lead-process',
+  help: 'Create the "Inbound lead qualification" process (sales example agents, goals and KPIs) with about two months of simulated history, without touching the rest of the demo data.',
+  async run() {
+    const container = await createRequestContainer()
+    const em = container.resolve<EntityManager>('em')
+    const tenantId = await requireTenantId(em)
+    if (!tenantId) return
+    const orgIds = await findSelenaOrgIds(em, tenantId)
+    const adminUserId = await findUserIdByEmail(em, tenantId, SELENA_ADMIN_USER.email)
+    if (!adminUserId || !orgIds.pl || !orgIds.iberia || !orgIds.ro) {
+      console.error('[selena_demo] Demo organizations or admin user missing. Run "yarn mercato selena_demo seed" first.')
+      process.exitCode = 1
+      return
+    }
+    await seedSelenaLeadProcess({
+      em,
+      container,
+      tenant: { tenantId, orgIds: { pl: orgIds.pl, iberia: orgIds.iberia, ro: orgIds.ro }, adminUserId, createdOrgKeys: [] },
+      log,
+    })
+  },
+}
+
+const clearSession: ModuleCli = {
+  command: 'clear-session',
+  help: 'Remove what demo runs created on top of the seed (demo claims, their workflows, agent runs, proposals, messages, notifications, lot holds, goodwill and lot alert state), keeping seeded data, KPI history and configuration. Dry run unless --apply.',
+  async run(argv) {
+    const apply = argv.includes('--apply')
+    const container = await createRequestContainer()
+    const em = container.resolve<EntityManager>('em')
+    const tenantId = await requireTenantId(em)
+    if (!tenantId) return
+    const summary = await clearSelenaDemoSession(em, tenantId, { apply })
+    log(`${apply ? 'Cleared' : 'Dry run (pass --apply to delete)'}; demo session started ${summary.sessionStart ?? 'never'}`)
+    for (const claim of summary.demoClaims) log(`  claim ${claim.claimNumber} (${claim.externalRef ?? 'no ref'}, ${claim.status})`)
+    for (const row of summary.rows.filter((entry) => entry.count > 0)) log(`  ${row.table}: ${row.count}`)
+    log(`  demo module configs (goodwill, lot alerts): ${summary.configs}`)
+    log(`  lots back to available: ${summary.lotsRestored}`)
+    if (apply) log(`  claim number sequences reset: ${summary.sequencesReset}`)
   },
 }
 
@@ -345,4 +391,4 @@ const kpiHistory: ModuleCli = {
   },
 }
 
-export default [seed, reset, status, inject, inspect, approve, close, settings, alerts, approveAlert, retry, kpiHistory]
+export default [seed, reset, clearSession, seedLeadProcess, status, inject, inspect, approve, close, settings, alerts, approveAlert, retry, kpiHistory]
