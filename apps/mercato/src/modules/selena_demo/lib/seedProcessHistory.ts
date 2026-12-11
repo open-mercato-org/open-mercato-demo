@@ -42,6 +42,7 @@ function persistCase(em: EntityManager, scope: Scope, definition: ProcessDefinit
     subjectType: 'warranty_claim',
     subjectLabel: simulated.claimNumber,
     subjectValueMinor: simulated.valueMinor,
+    subjectCurrency: simulated.currency,
     subjectFacets: simulated.facets,
     status: simulated.status,
     currentStage: simulated.currentStage,
