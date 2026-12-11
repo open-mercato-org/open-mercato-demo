@@ -8,10 +8,14 @@ import {
   CircleDashed,
   CloudSun,
   FileText,
+  Inbox,
+  Languages,
   Link as LinkIcon,
   Loader2,
   Mail,
+  MessageSquareText,
   Package,
+  Send,
   UserRound,
   X,
 } from 'lucide-react'
@@ -75,10 +79,13 @@ function MilestoneIcon({ state, className }: { state: MilestoneState; className:
   return <CircleDashed className={className} aria-hidden />
 }
 
-export function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
+export function SectionTitle({ children, aside, icon }: { children: React.ReactNode; aside?: React.ReactNode; icon?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{children}</h3>
+      <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {icon}
+        {children}
+      </h3>
       {aside}
     </div>
   )
@@ -339,17 +346,40 @@ export function EvidencePanel({ insight }: { insight: ClaimInsightResponse }) {
 
 const LONG_TEXT_THRESHOLD = 480
 
-function MessageCard({ heading, subject, body, testId }: { heading: React.ReactNode; subject: string | null; body: string; testId?: string }) {
+export function isLongMessage(...bodies: Array<string | null | undefined>): boolean {
+  return bodies.some((body) => (body?.length ?? 0) > LONG_TEXT_THRESHOLD)
+}
+
+function MessageCard({
+  heading,
+  icon,
+  subject,
+  body,
+  testId,
+  collapsible,
+  expanded,
+  onToggle,
+}: {
+  heading: React.ReactNode
+  icon?: React.ReactNode
+  subject: string | null
+  body: string
+  testId?: string
+  collapsible: boolean
+  expanded: boolean
+  onToggle: () => void
+}) {
   const t = useT()
-  const [expanded, setExpanded] = React.useState(false)
-  const isLong = body.length > LONG_TEXT_THRESHOLD
   return (
     <div className="flex h-full min-w-0 flex-col gap-2 rounded-lg border border-border bg-muted p-4" data-testid={testId}>
-      <span className="text-xs font-medium text-muted-foreground">{heading}</span>
+      <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        {icon}
+        {heading}
+      </span>
       {subject ? <p className="text-sm font-semibold">{subject}</p> : null}
-      <p className={`whitespace-pre-line text-sm leading-relaxed ${isLong && !expanded ? 'line-clamp-6' : ''}`}>{body}</p>
-      {isLong ? (
-        <Button type="button" variant="link" size="sm" className="mt-auto h-auto self-start p-0" onClick={() => setExpanded((value) => !value)}>
+      <p className={`whitespace-pre-line text-sm leading-relaxed ${collapsible && !expanded ? 'line-clamp-6' : ''}`}>{body}</p>
+      {collapsible ? (
+        <Button type="button" variant="link" size="sm" className="mt-auto h-auto self-start p-0" onClick={onToggle}>
           {expanded ? t('selena_demo.claimInsight.message.showLess', 'Show less') : t('selena_demo.claimInsight.message.showMore', 'Show more')}
         </Button>
       ) : null}
@@ -359,22 +389,33 @@ function MessageCard({ heading, subject, body, testId }: { heading: React.ReactN
 
 export function EmailPanel({ insight }: { insight: ClaimInsightResponse }) {
   const t = useT()
+  const [expanded, setExpanded] = React.useState(false)
   if (!insight.email) return null
+  const collapsible = isLongMessage(insight.email.body, insight.translationPl?.body)
+  const toggle = () => setExpanded((value) => !value)
   const language = insight.email.language ? ` (${insight.email.language.toUpperCase()})` : ''
   return (
     <div className="flex flex-col gap-3" data-testid="selena-claim-email">
-      <SectionTitle>{t('selena_demo.claimInsight.email.sectionTitle', 'Customer e-mail')}</SectionTitle>
+      <SectionTitle icon={<Mail className="size-4" aria-hidden />}>{t('selena_demo.claimInsight.email.sectionTitle', 'Customer e-mail')}</SectionTitle>
       <div className="grid gap-3 md:grid-cols-2">
         <MessageCard
           heading={`${t('selena_demo.claimInsight.email.original', 'Original e-mail')}${language}`}
+          icon={<Inbox className="size-3.5" aria-hidden />}
           subject={insight.email.subject}
           body={insight.email.body}
+          collapsible={collapsible}
+          expanded={expanded}
+          onToggle={toggle}
         />
         {insight.translationPl ? (
           <MessageCard
             heading={t('selena_demo.claimInsight.email.translation', 'Polish translation')}
+            icon={<Languages className="size-3.5" aria-hidden />}
             subject={insight.translationPl.subject}
             body={insight.translationPl.body}
+            collapsible={collapsible}
+            expanded={expanded}
+            onToggle={toggle}
           />
         ) : null}
       </div>
@@ -405,6 +446,7 @@ export function ReplyPanel({
   const [editing, setEditing] = React.useState(false)
   const [draft, setDraft] = React.useState<ReplyDraft | null>(reply ? draftFromReply(reply) : null)
   const [draftFor, setDraftFor] = React.useState<string | null>(draftKey)
+  const [expanded, setExpanded] = React.useState(false)
   if (draftFor !== draftKey) {
     setDraftFor(draftKey)
     setDraft(reply ? draftFromReply(reply) : null)
@@ -418,9 +460,12 @@ export function ReplyPanel({
   const blocked = changed && !isDraftValid(currentDraft)
   const shownCustomer = changed ? currentDraft.customer : { subject: reply.subject, body: reply.body }
   const shownPl = changed ? currentDraft.pl : reply.translationPl
+  const collapsible = isLongMessage(shownCustomer.body, shownPl.body)
+  const toggle = () => setExpanded((value) => !value)
   return (
     <div id={sectionId} className="flex scroll-mt-20 flex-col gap-3" data-testid="selena-claim-reply">
       <SectionTitle
+        icon={<MessageSquareText className="size-4" aria-hidden />}
         aside={
           <div className="flex flex-wrap items-center gap-2">
             {changed ? (
@@ -452,13 +497,21 @@ export function ReplyPanel({
         <div className="grid gap-3 md:grid-cols-2">
           <MessageCard
             heading={`${t('selena_demo.claimInsight.reply.title', 'Customer reply')}${language}`}
+            icon={<Send className="size-3.5" aria-hidden />}
             subject={shownCustomer.subject}
             body={shownCustomer.body}
+            collapsible={collapsible}
+            expanded={expanded}
+            onToggle={toggle}
           />
           <MessageCard
             heading={t('selena_demo.claimInsight.email.translation', 'Polish translation')}
+            icon={<Languages className="size-3.5" aria-hidden />}
             subject={shownPl.subject}
             body={shownPl.body}
+            collapsible={collapsible}
+            expanded={expanded}
+            onToggle={toggle}
           />
         </div>
       )}
