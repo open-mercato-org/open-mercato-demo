@@ -24,6 +24,7 @@ export type ProcessKpiSnapshot = {
   kpis: KpiResult[]
   valueVsCost: ValueVsCost
   insights: KpiInsight[]
+  caseLabels: Record<string, string>
   agents: AgentFact[]
 }
 
@@ -266,6 +267,13 @@ export async function computeProcessKpiSnapshot(
     loadCorrectionReasons(em, scope, definition.id, from, to),
   ])
   const results = computeKpis({ kpis, current, previous, valueModel, from, to, now })
+  const insights = labelStages(buildInsights({ kpis, results, current, agents, correctionReasons, valueModel, now }), definition.milestones)
+  const referenced = new Set(insights.flatMap((insight) => insight.caseIds ?? []))
+  const caseLabels: Record<string, string> = {}
+  for (const fact of current) {
+    const ref = fact.workflowInstanceId ?? fact.id
+    if (referenced.has(ref) && fact.subjectLabel) caseLabels[ref] = fact.subjectLabel
+  }
   return {
     window,
     from: from.toISOString(),
@@ -275,7 +283,8 @@ export async function computeProcessKpiSnapshot(
     valueModel,
     kpis: results,
     valueVsCost: computeValueVsCost(current, valueModel),
-    insights: labelStages(buildInsights({ kpis, results, current, agents, correctionReasons, valueModel, now }), definition.milestones),
+    insights,
+    caseLabels,
     agents,
   }
 }

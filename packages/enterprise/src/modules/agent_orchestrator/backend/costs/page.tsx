@@ -13,8 +13,7 @@ import { useLocale, useT } from '@open-mercato/shared/lib/i18n/context'
 import { KPI_WINDOWS, type KpiWindow } from '../../lib/processes/kpis/indicators'
 import type { CostStatsGroupBy } from '../../data/validators'
 import { CostTiles } from '../../components/costs/CostTiles'
-import { useCostStats, type CostStatsRow } from '../../components/costs/costStatsView'
-import { formatCostMicros } from '../../components/trace/llmStepRows'
+import { formatCostCompact, useCostStats, type CostStatsRow } from '../../components/costs/costStatsView'
 import { agentLabelFor, useAgentLabelMap } from '../../components/useAgentLabels'
 
 type Breakdown = Exclude<CostStatsGroupBy, 'day'>
@@ -39,7 +38,7 @@ export default function AgentCostsPage() {
   const daily = useCostStats({ window, groupBy: 'day', refreshKey })
 
   const currency = breakdown.data?.currency ?? 'USD'
-  const money = React.useCallback((micros: number | null) => (micros == null ? '—' : formatCostMicros(micros, currency, locale)), [currency, locale])
+  const money = React.useCallback((micros: number | null) => formatCostCompact(micros, currency, locale), [currency, locale])
   const number = React.useCallback((value: number) => new Intl.NumberFormat(locale).format(value), [locale])
   const totals = breakdown.data?.totals ?? null
   const unpriced = totals?.unpricedRuns ?? 0

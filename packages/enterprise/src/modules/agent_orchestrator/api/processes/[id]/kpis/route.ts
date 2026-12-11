@@ -93,6 +93,7 @@ export const openApi: OpenApiRouteDoc = {
             kpis: z.array(kpiResultSchema),
             valueVsCost: z.record(z.string(), z.unknown()),
             insights: z.array(z.record(z.string(), z.unknown())),
+            caseLabels: z.record(z.string(), z.string()),
             agents: z.array(z.record(z.string(), z.unknown())),
           }),
         },

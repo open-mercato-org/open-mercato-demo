@@ -8,7 +8,7 @@ import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
 import { useLocale, useT } from '@open-mercato/shared/lib/i18n/context'
 import type { ProcessValueModel } from '../../lib/processes/kpis/indicators'
 import type { ValueVsCost } from '../../lib/processes/kpis/engine'
-import { formatCostMicros } from '../trace/llmStepRows'
+import { formatCostCompact } from '../costs/costStatsView'
 import { formatMinor } from './kpiFormat'
 
 type CasePosition = 'below_median' | 'above_median' | 'outlier'
@@ -75,7 +75,7 @@ export function CaseCostValueCard(props: {
   const valueCurrency = valueModel?.currency ?? subjectCurrency ?? benchmark?.currency ?? null
   const value = caseValueAtStake(valueModel, subjectValueMinor)
   const ratio = value != null && costMicros != null && costMicros > 0 ? (value * 10_000) / costMicros : null
-  const money = (micros: number | null | undefined) => (micros == null ? '—' : formatCostMicros(micros, 'USD', locale))
+  const money = (micros: number | null | undefined) => formatCostCompact(micros, 'USD', locale)
 
   return (
     <section className="rounded-xl border border-border bg-card p-5 shadow-sm" data-testid="case-cost-value">

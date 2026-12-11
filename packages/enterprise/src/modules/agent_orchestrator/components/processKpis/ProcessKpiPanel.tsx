@@ -25,6 +25,12 @@ export type ProcessKpiSnapshotView = {
   kpis: KpiResult[]
   valueVsCost: ValueVsCost
   insights: KpiInsight[]
+  caseLabels?: Record<string, string>
+}
+
+export function humanizeFacetKey(key: string): string {
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
+  return words || key
 }
 
 const STATUS_VARIANT: Record<KpiStatus, StatusBadgeVariant> = {
@@ -98,7 +104,7 @@ export function insightText(t: ReturnType<typeof useT>, insight: KpiInsight, kpi
       ? t('agent_orchestrator.kpi.dimension.agent')
       : dimension === 'outcome'
         ? t('agent_orchestrator.kpi.dimension.outcome')
-        : dimension.replace(/^facet:/, '')
+        : humanizeFacetKey(dimension.replace(/^facet:/, ''))
     params.segment = dimension === 'agent' ? agentLabel(String(raw.value)) : String(raw.value)
   }
   if (insight.metric) {
@@ -278,7 +284,7 @@ export function ProcessKpiPanel({ definitionId, goal, hasKpis, canEdit, onEdit, 
                     <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
                       {insight.caseIds.slice(0, 6).map((caseId, index) => (
                         <Link key={caseId} href={`/backend/processes/${caseId}`} className="rounded border border-border bg-background px-1.5 py-0.5 text-muted-foreground hover:text-foreground">
-                          {t('agent_orchestrator.kpi.insights.case', 'Case {index}', { index: index + 1 })}
+                          {snapshot.caseLabels?.[caseId] ?? t('agent_orchestrator.kpi.insights.case', 'Case {index}', { index: index + 1 })}
                         </Link>
                       ))}
                       {insight.caseIds.length > 6 ? (

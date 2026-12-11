@@ -23,8 +23,7 @@ import { useAgentTagSuggestions } from '../../../../components/useAgentTags'
 import { AGENT_ICON_NAMES } from '../../../../data/agentIcons'
 import { isAgentPreviewUiEnabled } from '../../../../lib/featureFlags'
 import { StatCell, PendingChip } from './workspacePrimitives'
-import { useCostStats } from '../../../../components/costs/costStatsView'
-import { formatCostMicros } from '../../../../components/trace/llmStepRows'
+import { formatCostCompact, useCostStats } from '../../../../components/costs/costStatsView'
 import { statusVariant, titleCase, type AgentMetrics, type Autonomy } from './workspaceShared'
 
 export const ICON_DEFAULT = '__default__'
@@ -181,7 +180,7 @@ export function AgentHeaderCard({
         <StatCell icon={Coins} label={exactAvgMicros != null ? t('agent_orchestrator.costs.header.avgRun', 'Cost / run (30 d)') : t('agent_orchestrator.agents.list.col.cost', 'Cost / run (est.)')}>
           {(() => {
             const value = exactAvgMicros != null
-              ? formatCostMicros(exactAvgMicros, costStats.data?.currency ?? 'USD', locale)
+              ? formatCostCompact(exactAvgMicros, costStats.data?.currency ?? 'USD', locale)
               : formatCostMinor(windowMetrics?.avgCostMinor ?? null, windowMetrics?.currency ?? null)
             return value
               ? <span className="text-xl font-bold tabular-nums text-foreground">{value}</span>

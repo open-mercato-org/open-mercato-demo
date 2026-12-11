@@ -46,3 +46,12 @@ export function relativeChange(current: number | null, previous: number | null):
   if (current == null || previous == null || previous === 0) return null
   return (current - previous) / previous
 }
+
+export function formatCostCompact(micros: number | null | undefined, currency: string, locale?: string): string {
+  if (micros == null || !Number.isFinite(micros)) return '—'
+  const amount = micros / 1_000_000
+  const options: Intl.NumberFormatOptions = Math.abs(amount) >= 1 || amount === 0
+    ? { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }
+    : { style: 'currency', currency, maximumSignificantDigits: 3 }
+  return new Intl.NumberFormat(locale, options).format(amount)
+}

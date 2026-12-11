@@ -5,8 +5,7 @@ import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import { KpiCard } from '@open-mercato/ui/backend/charts'
 import { useLocale, useT } from '@open-mercato/shared/lib/i18n/context'
 import { cn } from '@open-mercato/shared/lib/utils'
-import { formatCostMicros } from '../trace/llmStepRows'
-import { relativeChange, type CostStats } from './costStatsView'
+import { formatCostCompact, relativeChange, type CostStats } from './costStatsView'
 
 type CostTileProps = {
   title: string
@@ -41,7 +40,7 @@ export function CostTile({ title, value, previous, currency, footer, loading }: 
       title={title}
       value={value}
       loading={loading}
-      formatValue={(amount) => formatCostMicros(amount, currency, locale)}
+      formatValue={(amount) => formatCostCompact(amount, currency, locale)}
       headerAction={<CostDelta value={value} previous={previous} />}
       footer={footer ? <div className="text-xs text-muted-foreground">{footer}</div> : undefined}
     />
@@ -55,7 +54,7 @@ export function CostTiles({ stats, loading, scope = 'all' }: { stats: CostStats 
   const previous = stats?.previousTotals ?? null
   const currency = stats?.currency ?? 'USD'
   const number = (value: number) => new Intl.NumberFormat(locale).format(value)
-  const money = (value: number | null) => (value == null ? '—' : formatCostMicros(value, currency, locale))
+  const money = (value: number | null) => formatCostCompact(value, currency, locale)
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <CostTile
