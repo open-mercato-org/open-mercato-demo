@@ -10,7 +10,7 @@ Operators cannot tell what an agent run or a whole business process costs. Today
 - **cost statistics** (total, average, p50/p95, per case) on the agent, trace, process and overview surfaces;
 - **business goals and KPIs** on process definitions, chosen from a predefined indicator catalog with targets and thresholds, monitored automatically. They are tied to domain value (claim value, refunds avoided), so a process shows whether its AI cost is worth it.
 
-Generic in `agent_orchestrator`. Apps (Selena demo) only configure KPIs and value links.
+Generic in `agent_orchestrator`. Apps (Nordis demo) only configure KPIs and value links.
 
 ## 📝 Problem Statement
 
@@ -128,7 +128,7 @@ For processes, cost is summed per instance first, then percentiles are taken acr
 - **UI:**
   - the process definition page gets a "Goal & KPIs" section, where the KPI picker takes indicators from the catalog with sensible default targets;
   - the process list and process detail get a KPI strip plus a "value vs cost" card.
-- Selena seeds the goal and KPIs for `selena_demo_claim_handling_*`, with value = claim value.
+- Nordis seeds the goal and KPIs for `nordis_demo_claim_handling_*`, with value = claim value.
 
 ### What-if simulator (cache)
 
@@ -217,7 +217,7 @@ No PII. Price data is global, non-tenant reference data. Tenant overrides are sc
 1. **Cost core:** pricing types, normalizer, calculator, built-in snapshot, schedule entity, resolver; runner and trace capture write micros, breakdown and version; recompute CLI; micros display.
 2. **Pricing UI and model availability:** pricing API, settings page, overrides, history, provider model list, AO link to the model override.
 3. **Cost statistics:** cost-stats API, agent overview tiles, Costs page, process cost-and-value card.
-4. **Goals and KPIs:** definition fields, indicator registry, KPI snapshot API, definition editor section, process KPI strip, Selena configuration.
+4. **Goals and KPIs:** definition fields, indicator registry, KPI snapshot API, definition editor section, process KPI strip, Nordis configuration.
 5. **Sync and review:** daily sync worker (LiteLLM + models.dev), discrepancy queue, cache what-if simulator.
 
 ## 📋 Implementation Plan
@@ -247,7 +247,7 @@ No PII. Price data is global, non-tenant reference data. Tenant overrides are sc
 - 4.1 Definition fields and validators; the indicator registry with built-in indicators.
 - 4.2 KPI snapshot service and API, plus tests per indicator.
 - 4.3 Definition editor "Goal & KPIs" section and the process list/detail KPI strip.
-- 4.4 Selena demo seeds the goal, KPIs and value model.
+- 4.4 Nordis demo seeds the goal, KPIs and value model.
 
 **Phase 5**
 - 5.1 Sync worker and schedule; discrepancy entity and review UI.
@@ -262,7 +262,7 @@ Integration coverage: pricing API (list, override, history, retire), cost-stats 
 | 1 Cost core | Done | Micros cost, breakdown and pricing version on runs; `recompute-costs` and `pricing-snapshot` CLI. |
 | 2 Pricing UI | Done | Catalog page, overrides, history, provider listings; agent header and configuration show the effective model and price per 1M. |
 | 3 Cost statistics | Done | Cost-stats API, agent tiles, Costs page, case Cost & value card, low-sample hint. |
-| 4 Goals and KPIs | Done | Definition goal/KPIs/value model, snapshot API, editor drawer, list KPI strip, Selena seeds. |
+| 4 Goals and KPIs | Done | Definition goal/KPIs/value model, snapshot API, editor drawer, list KPI strip, Nordis seeds. |
 | 5 Sync and review | Done | Daily sync worker, discrepancy queue with noise rules, cache simulator, tracked/watched catalog view. |
 
 Open: integration specs `TC-AGENT-COST-001..003` are written but not yet run — enterprise spec discovery in the Playwright config does not pick them up.

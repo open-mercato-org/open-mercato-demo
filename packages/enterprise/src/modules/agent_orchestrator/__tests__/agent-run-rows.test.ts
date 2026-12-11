@@ -61,7 +61,7 @@ describe('buildRunRows', () => {
             kind: 'proposal',
             proposal: {
               rationale: 'Reply matches the approved rejection',
-              options: [{ id: 'primary', confidence: 0.94, actions: [{ type: 'selena_demo.customer_reply.record' }, { type: 'selena_demo.goodwill.grant' }] }],
+              options: [{ id: 'primary', confidence: 0.94, actions: [{ type: 'nordis_demo.customer_reply.record' }, { type: 'nordis_demo.goodwill.grant' }] }],
             },
           }),
         },

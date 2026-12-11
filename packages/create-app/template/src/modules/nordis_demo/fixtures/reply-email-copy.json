@@ -1,0 +1,68 @@
+{
+  "en": {
+    "brand": "Nordis",
+    "tagline": "Warranty claims service",
+    "department": "Nordis Technical Service",
+    "preview": "Reply to your warranty claim {claim}",
+    "claimLabel": "Claim",
+    "dateLabel": "Date",
+    "handledBy": "Your claim is handled by",
+    "replyHint": "When you reply, please keep the claim number in the subject line.",
+    "footer": "This message was sent by the Nordis warranty claims service."
+  },
+  "pl": {
+    "brand": "Nordis",
+    "tagline": "Obsługa reklamacji",
+    "department": "Serwis Techniczny Nordis",
+    "preview": "Odpowiedź w sprawie reklamacji {claim}",
+    "claimLabel": "Reklamacja",
+    "dateLabel": "Data",
+    "handledBy": "Twoją sprawę prowadzi",
+    "replyHint": "Odpowiadając, prosimy zachować numer reklamacji w temacie wiadomości.",
+    "footer": "Wiadomość wysłana przez dział obsługi reklamacji Nordis."
+  },
+  "pt": {
+    "brand": "Nordis",
+    "tagline": "Serviço de reclamações de garantia",
+    "department": "Serviço Técnico Nordis",
+    "preview": "Resposta à sua reclamação {claim}",
+    "claimLabel": "Reclamação",
+    "dateLabel": "Data",
+    "handledBy": "A sua reclamação é tratada por",
+    "replyHint": "Ao responder, mantenha o número da reclamação no assunto da mensagem.",
+    "footer": "Esta mensagem foi enviada pelo serviço de reclamações de garantia da Nordis."
+  },
+  "ro": {
+    "brand": "Nordis",
+    "tagline": "Serviciul de reclamații în garanție",
+    "department": "Serviciul Tehnic Nordis",
+    "preview": "Răspuns la reclamația dumneavoastră {claim}",
+    "claimLabel": "Reclamația",
+    "dateLabel": "Data",
+    "handledBy": "Reclamația dumneavoastră este gestionată de",
+    "replyHint": "Când răspundeți, vă rugăm să păstrați numărul reclamației în subiectul mesajului.",
+    "footer": "Acest mesaj a fost trimis de serviciul de reclamații în garanție Nordis."
+  },
+  "es": {
+    "brand": "Nordis",
+    "tagline": "Servicio de reclamaciones de garantía",
+    "department": "Servicio Técnico Nordis",
+    "preview": "Respuesta a su reclamación {claim}",
+    "claimLabel": "Reclamación",
+    "dateLabel": "Fecha",
+    "handledBy": "Su reclamación la gestiona",
+    "replyHint": "Al responder, mantenga el número de reclamación en el asunto del mensaje.",
+    "footer": "Este mensaje ha sido enviado por el servicio de reclamaciones de garantía de Nordis."
+  },
+  "de": {
+    "brand": "Nordis",
+    "tagline": "Gewährleistungsservice",
+    "department": "Technischer Service Nordis",
+    "preview": "Antwort auf Ihre Reklamation {claim}",
+    "claimLabel": "Reklamation",
+    "dateLabel": "Datum",
+    "handledBy": "Ihre Reklamation bearbeitet",
+    "replyHint": "Bitte behalten Sie bei Ihrer Antwort die Reklamationsnummer im Betreff.",
+    "footer": "Diese Nachricht wurde vom Gewährleistungsservice von Nordis gesendet."
+  }
+}

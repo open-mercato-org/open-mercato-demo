@@ -1,0 +1,98 @@
+/**
+ * Tables cleared by `nordis_demo reset`, in deletion order (children before parents).
+ *
+ * Every table MUST carry a `tenant_id` column: the reset deletes with
+ * `where tenant_id = ?` bound to the demo tenant id and never touches another
+ * tenant. Structural rows the seed relies on (tenant, organizations, users,
+ * roles, role ACLs, dictionaries, settings, module configs, encryption maps,
+ * custom field definitions, process/workflow definitions) are kept.
+ */
+export const NORDIS_RESET_TABLES = [
+  'agent_tool_calls',
+  'agent_spans',
+  'agent_guardrail_checks',
+  'agent_corrections',
+  'agent_run_artifacts',
+  'agent_proposals',
+  'agent_runs',
+  'agent_run_sessions',
+  'process_instances',
+  'user_tasks',
+  'workflow_events',
+  'workflow_branch_instances',
+  'workflow_instances',
+  'warranty_claim_sla_signals',
+  'warranty_claim_events',
+  'warranty_claim_lines',
+  'warranty_claims',
+  'warranty_claim_sequences',
+  'sales_payment_allocations',
+  'sales_payments',
+  'sales_credit_memo_lines',
+  'sales_credit_memos',
+  'sales_invoice_gl_postings',
+  'sales_invoice_line_revenue_accounts',
+  'sales_invoice_lines',
+  'sales_invoices',
+  'sales_shipment_items',
+  'sales_shipments',
+  'sales_return_lines',
+  'sales_returns',
+  'sales_notes',
+  'sales_document_addresses',
+  'sales_document_tag_assignments',
+  'sales_order_adjustments',
+  'sales_order_lines',
+  'sales_orders',
+  'wms_inventory_movements',
+  'wms_inventory_reservations',
+  'wms_sales_order_warehouse_assignments',
+  'wms_inventory_balances',
+  'wms_putaway_tasks',
+  'wms_receiving_lines',
+  'wms_asns',
+  'wms_inventory_lots',
+  'wms_product_inventory_profiles',
+  'wms_warehouse_locations',
+  'wms_warehouse_zones',
+  'wms_warehouses',
+  'customer_addresses',
+  'customer_comments',
+  'customer_activities',
+  'customer_interactions',
+  'customer_person_company_links',
+  'customer_person_company_roles',
+  'customer_tag_assignments',
+  'customer_label_assignments',
+  'customer_people',
+  'customer_companies',
+  'customer_entities',
+  'catalog_product_variant_prices',
+  'catalog_product_variant_option_values',
+  'catalog_product_variant_relations',
+  'catalog_product_variants',
+  'catalog_product_offers',
+  'catalog_product_relations',
+  'catalog_product_category_assignments',
+  'catalog_product_category_suggestions',
+  'catalog_product_tag_assignments',
+  'catalog_product_unit_conversions',
+  'catalog_products',
+  'attachment_document_sections',
+  'attachment_document_extractions',
+  'attachments',
+  'custom_field_values',
+  'entity_indexes',
+  'search_tokens',
+  'notifications',
+  'action_logs',
+] as const
+
+export type NordisResetTable = typeof NORDIS_RESET_TABLES[number]
+
+const TABLE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/
+
+export function buildResetStatement(table: string): string {
+  if (!TABLE_NAME_PATTERN.test(table)) throw new Error(`[internal] Invalid reset table name: ${table}`)
+  return `delete from "${table}" where tenant_id = ?`
+}

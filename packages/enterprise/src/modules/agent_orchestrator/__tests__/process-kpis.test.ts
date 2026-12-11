@@ -30,7 +30,7 @@ function fact(partial: Partial<CaseFact> & { id: string }): CaseFact {
     rejected: 0,
     pending: 0,
     corrections: 0,
-    agentIds: ['selena.claim_decider'],
+    agentIds: ['nordis.claim_decider'],
     ...partial,
   }
 }
@@ -123,7 +123,7 @@ describe('process KPI insights', () => {
       kpis,
       results,
       current: facts,
-      agents: [{ agentId: 'selena.claim_decider', runs: 9, costMicros: 90_000, proposals: 9, approvedByHuman: 5, autoApproved: 0, edited: 4, rejected: 0, corrections: 4 }],
+      agents: [{ agentId: 'nordis.claim_decider', runs: 9, costMicros: 90_000, proposals: 9, approvedByHuman: 5, autoApproved: 0, edited: 4, rejected: 0, corrections: 4 }],
       correctionReasons: [{ reason: 'Wrong part number', count: 3 }],
       valueModel: null,
       now,

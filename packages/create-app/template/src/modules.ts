@@ -313,10 +313,10 @@ if (enterpriseModulesEnabled && enterpriseAgentsEnabled) {
   // brand-new module (see apps/mercato/src/modules/agent_examples/README.md).
   // It imports the orchestrator SDK, so it is only enabled alongside it.
   enabledModules.push({ id: 'agent_examples', from: '@app' })
-  // Selena "Winter Claim" demo: warranty desk on the Agent Orchestrator, seeded into
-  // its own tenant by `yarn mercato selena_demo seed`
-  // (.ai/specs/enterprise/2026-12-09-selena-claim-demo-agent-orchestrator.md).
-  enabledModules.push({ id: 'selena_demo', from: '@app' })
+  // Nordis "Winter Claim" demo: warranty desk on the Agent Orchestrator, seeded into
+  // its own tenant by `yarn mercato nordis_demo seed`
+  // (.ai/specs/enterprise/2026-12-09-nordis-claim-demo-agent-orchestrator.md).
+  enabledModules.push({ id: 'nordis_demo', from: '@app' })
 }
 
 if (enterpriseModulesEnabled && parseBooleanWithDefault(process.env.OM_ENABLE_ENTERPRISE_MODULES_BACKUPS, false)) {

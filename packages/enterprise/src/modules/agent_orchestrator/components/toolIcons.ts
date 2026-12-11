@@ -15,7 +15,7 @@ import {
 
 /**
  * Splits a tool id into the module that provides it and the action:
- * `selena_demo.get_claim` and `catalog__get_product` → module + action.
+ * `nordis_demo.get_claim` and `catalog__get_product` → module + action.
  */
 export function splitToolName(name: string): { module: string | null; action: string } {
   const separator = name.includes('__') ? '__' : name.includes('.') ? '.' : null
