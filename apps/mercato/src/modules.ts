@@ -191,7 +191,10 @@ export const enabledModules: ModuleEntry[] = [
   // Listed after customer_accounts/portal because its portal pages and public
   // runner resolve customer auth through them.
   { id: 'forms', from: '@open-mercato/core' },
-  {
+]
+
+if (parseBooleanWithDefault(process.env.OM_ENABLE_EXAMPLE_MODULE, parseBooleanWithDefault(process.env.OM_INTEGRATION_TEST, false))) {
+  enabledModules.push({
     id: 'example',
     from: '@app',
     overrides: {
@@ -231,8 +234,8 @@ export const enabledModules: ModuleEntry[] = [
         },
       },
     },
-  },
-]
+  })
+}
 
 if (parseBooleanWithDefault(process.env.OM_INTEGRATION_TEST, false)) {
   enabledModules.push({ id: 'ratelimit_probe', from: '@app' })
