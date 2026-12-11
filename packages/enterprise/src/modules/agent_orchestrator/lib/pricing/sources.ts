@@ -207,10 +207,12 @@ export function rulesContentHash(rules: readonly PriceRule[]): string {
   )
 }
 
+export const UNIFORM_DISCREPANCY_METER = 'all'
+
 export type PriceDiscrepancy = {
   provider: string
   model: string
-  meter: PriceMeter
+  meter: PriceMeter | typeof UNIFORM_DISCREPANCY_METER
   primarySource: PriceSource
   primaryValue: string
   checkSource: PriceSource
@@ -218,10 +220,18 @@ export type PriceDiscrepancy = {
   diffPct: number
 }
 
+const UNIFORM_RATIO_TOLERANCE = 0.005
+
+function isCacheMeter(meter: PriceMeter): boolean {
+  return meter.startsWith('cache_')
+}
+
 /**
  * Standard-tier, no-threshold meters that differ by more than `thresholdPct`
- * between a primary and a check schedule of the same model. Meters present in
- * only one source are not discrepancies (coverage differs, prices do not).
+ * between the primary and the cross-check source. Two kinds of noise are
+ * dropped: a cache meter priced 0 on one side (one source does not publish it),
+ * and a model whose every meter differs by the same ratio (e.g. a regional
+ * surcharge), which is reported once as meter `all` with the input values.
  */
 export function findDiscrepancies(primary: PriceSchedule, check: PriceSchedule, thresholdPct: number): PriceDiscrepancy[] {
   const base = (schedule: PriceSchedule) =>
@@ -232,26 +242,37 @@ export function findDiscrepancies(primary: PriceSchedule, check: PriceSchedule, 
     )
   const left = base(primary)
   const right = base(check)
-  const result: PriceDiscrepancy[] = []
+  const differing: Array<PriceDiscrepancy & { ratio: number }> = []
+  const ratios: number[] = []
   for (const [meter, primaryValue] of left) {
     const checkValue = right.get(meter)
     if (checkValue == null) continue
     const a = Number(primaryValue)
     const b = Number(checkValue)
+    if (!Number.isFinite(a) || !Number.isFinite(b)) continue
+    if ((a === 0) !== (b === 0) && isCacheMeter(meter)) continue
+    if (a > 0 && b > 0) ratios.push(b / a)
     const denominator = Math.max(a, b)
     const diffPct = denominator === 0 ? 0 : (Math.abs(a - b) / denominator) * 100
-    if (diffPct > thresholdPct) {
-      result.push({
-        provider: primary.provider,
-        model: primary.model,
-        meter,
-        primarySource: primary.source,
-        primaryValue,
-        checkSource: check.source,
-        checkValue,
-        diffPct: Math.round(diffPct * 10) / 10,
-      })
-    }
+    if (diffPct <= thresholdPct) continue
+    differing.push({
+      provider: primary.provider,
+      model: primary.model,
+      meter,
+      primarySource: primary.source,
+      primaryValue,
+      checkSource: check.source,
+      checkValue,
+      diffPct: Math.round(diffPct * 10) / 10,
+      ratio: a > 0 ? b / a : Number.NaN,
+    })
   }
-  return result
+  const strip = ({ ratio: _ratio, ...entry }: PriceDiscrepancy & { ratio: number }): PriceDiscrepancy => entry
+  const uniform =
+    differing.length >= 2 &&
+    differing.length === ratios.length &&
+    Math.max(...ratios) / Math.min(...ratios) - 1 <= UNIFORM_RATIO_TOLERANCE
+  if (!uniform) return differing.map(strip)
+  const lead = differing.find((entry) => entry.meter === 'input') ?? differing[0]
+  return [{ ...strip(lead), meter: UNIFORM_DISCREPANCY_METER }]
 }

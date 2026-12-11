@@ -15,6 +15,7 @@ import type { CostStatsGroupBy } from '../../data/validators'
 import { CostTiles } from '../../components/costs/CostTiles'
 import { formatCostCompact, useCostStats, type CostStatsRow } from '../../components/costs/costStatsView'
 import { agentLabelFor, useAgentLabelMap } from '../../components/useAgentLabels'
+import { LowSampleHint } from '../../components/costs/LowSampleHint'
 
 type Breakdown = Exclude<CostStatsGroupBy, 'day'>
 const BREAKDOWNS: Breakdown[] = ['agent', 'process', 'model']
@@ -169,7 +170,10 @@ export default function AgentCostsPage() {
                           {share == null ? '—' : new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(share)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{money(row.avgMicros)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{money(row.p50Micros)}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {money(row.p50Micros)}
+                          <LowSampleHint count={row.pricedRuns} className="block" />
+                        </TableCell>
                         <TableCell className="text-right tabular-nums">{money(row.p95Micros)}</TableCell>
                         <TableCell className="text-right tabular-nums">{money(row.p99Micros)}</TableCell>
                         <TableCell className="text-right tabular-nums">{money(row.costPerCaseMicros)}</TableCell>

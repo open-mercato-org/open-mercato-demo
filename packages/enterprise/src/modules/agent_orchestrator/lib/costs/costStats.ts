@@ -10,6 +10,12 @@ import type { CostStatsGroupBy } from '../../data/validators'
  * from a fixed whitelist.
  */
 
+export const MIN_PERCENTILE_SAMPLE = 5
+
+export function isLowSample(count: number | null | undefined): boolean {
+  return count != null && count > 0 && count < MIN_PERCENTILE_SAMPLE
+}
+
 export type CostStatsRow = {
   key: string
   label: string | null

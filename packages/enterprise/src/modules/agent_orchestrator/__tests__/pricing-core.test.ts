@@ -13,7 +13,7 @@ import {
   normalizeOpenAiUsage,
   normalizeTotalsUsage,
 } from '../lib/pricing/usageNormalizer'
-import { findDiscrepancies, parseLiteLlmEntry, parseModelsDevCatalog, rulesContentHash } from '../lib/pricing/sources'
+import { findDiscrepancies, UNIFORM_DISCREPANCY_METER, parseLiteLlmEntry, parseModelsDevCatalog, rulesContentHash } from '../lib/pricing/sources'
 import type { PriceSchedule } from '../lib/pricing/types'
 
 const sonnetLike: PriceSchedule = {
@@ -228,6 +228,27 @@ describe('catalog parsers', () => {
     const found = findDiscrepancies(primary, check, 5)
     expect(found).toHaveLength(1)
     expect(found[0]).toMatchObject({ meter: 'input', diffPct: 40 })
+  })
+
+  it('ignores a cache meter that one source prices at zero', () => {
+    const primary = { ...gptLike, rules: [{ meter: 'input' as const, usdPerMillion: '1' }, { meter: 'cache_write_5m' as const, usdPerMillion: '0' }] }
+    const check = { ...gptLike, source: 'models_dev' as const, rules: [{ meter: 'input' as const, usdPerMillion: '1' }, { meter: 'cache_write_5m' as const, usdPerMillion: '0.84' }] }
+    expect(findDiscrepancies(primary, check, 5)).toEqual([])
+  })
+
+  it('collapses a uniform surcharge on every meter into one entry', () => {
+    const meters = [['input', '3', '3.3'], ['output', '15', '16.5'], ['cache_read', '0.3', '0.33']] as const
+    const primary = { ...gptLike, rules: meters.map(([meter, value]) => ({ meter, usdPerMillion: value })) }
+    const check = { ...gptLike, source: 'models_dev' as const, rules: meters.map(([meter, , value]) => ({ meter, usdPerMillion: value })) }
+    const found = findDiscrepancies(primary, check, 5)
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ meter: UNIFORM_DISCREPANCY_METER, primaryValue: '3', checkValue: '3.3', diffPct: 9.1 })
+  })
+
+  it('keeps per-meter entries when the ratios differ', () => {
+    const primary = { ...gptLike, rules: [{ meter: 'input' as const, usdPerMillion: '1' }, { meter: 'output' as const, usdPerMillion: '10' }] }
+    const check = { ...gptLike, source: 'models_dev' as const, rules: [{ meter: 'input' as const, usdPerMillion: '2' }, { meter: 'output' as const, usdPerMillion: '12' }] }
+    expect(findDiscrepancies(primary, check, 5).map((entry) => entry.meter)).toEqual(['input', 'output'])
   })
 
   it('content hash ignores rule order', () => {

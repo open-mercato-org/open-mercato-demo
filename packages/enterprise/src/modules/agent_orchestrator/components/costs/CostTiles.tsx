@@ -6,6 +6,7 @@ import { KpiCard } from '@open-mercato/ui/backend/charts'
 import { useLocale, useT } from '@open-mercato/shared/lib/i18n/context'
 import { cn } from '@open-mercato/shared/lib/utils'
 import { formatCostCompact, relativeChange, type CostStats } from './costStatsView'
+import { LowSampleHint } from './LowSampleHint'
 
 type CostTileProps = {
   title: string
@@ -71,7 +72,7 @@ export function CostTiles({ stats, loading, scope = 'all' }: { stats: CostStats 
         previous={previous?.avgMicros}
         currency={currency}
         loading={loading}
-        footer={totals ? t('agent_orchestrator.costs.tile.median', 'Median {value}', { value: money(totals.p50Micros) }) : null}
+        footer={totals ? <>{t('agent_orchestrator.costs.tile.median', 'Median {value}', { value: money(totals.p50Micros) })} <LowSampleHint count={totals.pricedRuns} /></> : null}
       />
       <CostTile
         title={t('agent_orchestrator.costs.tile.p95Run', 'p95 per run')}
@@ -79,7 +80,7 @@ export function CostTiles({ stats, loading, scope = 'all' }: { stats: CostStats 
         previous={previous?.p95Micros}
         currency={currency}
         loading={loading}
-        footer={totals ? t('agent_orchestrator.costs.tile.p99', 'p99 {value}', { value: money(totals.p99Micros) }) : null}
+        footer={totals ? <>{t('agent_orchestrator.costs.tile.p99', 'p99 {value}', { value: money(totals.p99Micros) })} <LowSampleHint count={totals.pricedRuns} /></> : null}
       />
       {scope === 'agent' ? (
         <CostTile

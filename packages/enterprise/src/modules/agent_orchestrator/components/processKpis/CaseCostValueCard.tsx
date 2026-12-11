@@ -10,6 +10,7 @@ import type { ProcessValueModel } from '../../lib/processes/kpis/indicators'
 import type { ValueVsCost } from '../../lib/processes/kpis/engine'
 import { formatCostCompact } from '../costs/costStatsView'
 import { formatMinor } from './kpiFormat'
+import { LowSampleHint } from '../costs/LowSampleHint'
 
 type CasePosition = 'below_median' | 'above_median' | 'outlier'
 
@@ -103,6 +104,7 @@ export function CaseCostValueCard(props: {
               ? t('agent_orchestrator.kpi.vvc.percentiles', 'p50 {p50} · p95 {p95}', { p50: money(benchmark.p50CostMicros), p95: money(benchmark.p95CostMicros) })
               : '—'}
           </span>
+          <LowSampleHint count={benchmark?.pricedCases} className="ml-1" />
         </Fact>
         <Fact label={valueModel?.label ?? t('agent_orchestrator.costs.case.value', 'Case value')}>
           <span className="tabular-nums">{value != null && valueCurrency ? formatMinor(value, valueCurrency, locale) : '—'}</span>

@@ -310,6 +310,7 @@ export type ValueVsCost = {
   avgCostMicros: number | null
   p50CostMicros: number | null
   p95CostMicros: number | null
+  pricedCases: number
   roi: number | null
   unpricedCases: number
 }
@@ -336,6 +337,7 @@ export function computeValueVsCost(facts: readonly CaseFact[], valueModel: Proce
     avgCostMicros: costs.length ? totalCostMicros / costs.length : null,
     p50CostMicros: percentile(sortedCosts, 0.5),
     p95CostMicros: percentile(sortedCosts, 0.95),
+    pricedCases: costs.length,
     roi: totalValueMinor != null && totalCostMicros > 0 ? (totalValueMinor * 10_000) / totalCostMicros : null,
     unpricedCases: facts.filter((fact) => fact.runCount > 0 && fact.costMicros == null).length,
   }

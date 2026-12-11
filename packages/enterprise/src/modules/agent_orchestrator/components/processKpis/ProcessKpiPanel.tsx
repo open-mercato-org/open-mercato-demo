@@ -17,6 +17,7 @@ import { CASE_TAIL_STAGE, type KpiResult, type KpiStatus, type ValueVsCost } fro
 import type { KpiInsight } from '../../lib/processes/kpis/insights'
 import { agentLabelFor, useAgentLabelMap } from '../useAgentLabels'
 import { formatKpiValue, formatMinor } from './kpiFormat'
+import { LowSampleHint } from '../costs/LowSampleHint'
 
 export type ProcessKpiSnapshotView = {
   window: KpiWindow
@@ -243,7 +244,8 @@ export function ProcessKpiPanel({ definitionId, goal, hasKpis, canEdit, onEdit, 
               {t('agent_orchestrator.kpi.vvc.percentiles', 'p50 {p50} · p95 {p95}', {
                 p50: formatKpiValue('micros', valueVsCost.p50CostMicros, locale),
                 p95: formatKpiValue('micros', valueVsCost.p95CostMicros, locale),
-              })}
+              })}{' '}
+              <LowSampleHint count={valueVsCost.pricedCases} />
             </div>
           </div>
           <div>
