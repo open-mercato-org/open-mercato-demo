@@ -5,6 +5,7 @@ import type { OpenApiRouteDoc } from '@open-mercato/shared/lib/openapi'
 import { getAuthFromRequest } from '@open-mercato/shared/lib/auth/server'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import { pricingCatalogQuerySchema } from '../../../data/validators'
+import { modelIdCandidates } from '../../../lib/pricing/modelIds'
 import { availableKeySet, listEffectiveCatalog, listProviderModels, unpricedProviderModels } from '../../../lib/pricing/catalogService'
 import { BUILTIN_PRICE_SNAPSHOT } from '../../../lib/pricing/builtinSnapshot'
 import { agentOrchestratorTag } from '../../openapi'
@@ -28,13 +29,36 @@ export async function GET(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'Invalid query', details: parsed.error.issues }, { status: 400 })
   const container = await createRequestContainer()
   const em = (container.resolve('em') as EntityManager).fork()
-  const providers = await listProviderModels({ refresh: parsed.data.refresh })
-  const items = await listEffectiveCatalog(em, auth.tenantId ?? null, parsed.data, availableKeySet(providers))
+  const query = parsed.data
+  const providers = await listProviderModels({ refresh: query.refresh })
+  const catalog = await listEffectiveCatalog(
+    em,
+    auth.tenantId ?? null,
+    query.model ? { models: modelIdCandidates(query.model) } : {},
+    availableKeySet(providers),
+  )
+  const needle = query.q?.trim().toLowerCase() ?? ''
+  const matching = needle ? catalog.filter((item) => item.key.toLowerCase().includes(needle)) : catalog
+  const providerOptions = [...new Set(matching.map((item) => item.provider))].sort()
+  const byProvider = query.provider ? matching.filter((item) => item.provider === query.provider) : matching
+  const onlyAvailable = query.onlyAvailable || query.scope === 'available'
+  const onlyUsed = query.onlyUsed || query.scope === 'used'
+  const scoped = byProvider.filter((item) => (!onlyAvailable || item.available) && (!onlyUsed || item.usage != null))
+  const page = query.page ?? 1
+  const items = query.pageSize ? scoped.slice((page - 1) * query.pageSize, page * query.pageSize) : scoped
   return NextResponse.json({
     items,
-    total: items.length,
+    total: scoped.length,
+    page,
+    pageSize: query.pageSize ?? scoped.length,
+    counts: {
+      all: byProvider.length,
+      available: byProvider.filter((item) => item.available).length,
+      used: byProvider.filter((item) => item.usage != null).length,
+    },
+    providerOptions,
     providers: providers.map((entry) => ({ provider: entry.provider, modelCount: entry.models.length, error: entry.error, fetchedAt: entry.fetchedAt })),
-    unpricedModels: unpricedProviderModels(providers, items),
+    unpricedModels: query.model ? [] : unpricedProviderModels(providers, catalog),
     builtinSnapshotDate: BUILTIN_PRICE_SNAPSHOT.snapshotDate,
   })
 }
@@ -66,7 +90,7 @@ export const openApi: OpenApiRouteDoc = {
     GET: {
       summary: 'List the effective model prices for the tenant',
       description:
-        'One row per provider/model with the price version in force (tenant override, deployment env, LiteLLM, models.dev, or the built-in snapshot), standard-tier rates per 1M tokens, whether a connected provider serves the model, and 30-day usage by the tenant’s agents. Provider model lists come from each configured provider’s /models endpoint (keys never leave the server). Gated by agent_orchestrator.agents.view.',
+        'Paged with `page`/`pageSize` (all rows when `pageSize` is omitted); `scope`, `provider` and `q` filter, while `counts` and `providerOptions` describe the search before scope and provider filters. `model` narrows to one model id (and its dated aliases) without loading the whole catalog. One row per provider/model with the price version in force (tenant override, deployment env, LiteLLM, models.dev, or the built-in snapshot), standard-tier rates per 1M tokens, whether a connected provider serves the model, and 30-day usage by the tenant’s agents. Provider model lists come from each configured provider’s /models endpoint (keys never leave the server). Gated by agent_orchestrator.agents.view.',
       query: pricingCatalogQuerySchema,
       responses: [
         {
@@ -75,6 +99,10 @@ export const openApi: OpenApiRouteDoc = {
           schema: z.object({
             items: z.array(catalogItemSchema),
             total: z.number(),
+            page: z.number(),
+            pageSize: z.number(),
+            counts: z.object({ all: z.number(), available: z.number(), used: z.number() }),
+            providerOptions: z.array(z.string()),
             providers: z.array(z.object({ provider: z.string(), modelCount: z.number(), error: z.string().nullable(), fetchedAt: z.string() })),
             unpricedModels: z.array(z.object({ provider: z.string(), model: z.string() })),
             builtinSnapshotDate: z.string(),

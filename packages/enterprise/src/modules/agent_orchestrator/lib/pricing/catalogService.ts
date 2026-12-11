@@ -73,30 +73,79 @@ async function loadDbSchedules(em: EntityManager, tenantId: string | null, filte
   )
 }
 
-/** Model usage of the tenant's runs in the last `days` days, keyed by model id. */
+export type ModelUsage = { runs: number; agents: number; costMicros: number; providers: string[] }
+
+/**
+ * Model usage of the tenant's runs in the last `days` days, keyed by model id.
+ * `providers` lists the providers whose price version costed those runs, when
+ * the version id names one; runs costed before versioning carry none.
+ */
 export async function loadModelUsage(
   em: EntityManager,
   tenantId: string | null,
   days = 30,
-): Promise<Map<string, { runs: number; agents: number; costMicros: number }>> {
-  const usage = new Map<string, { runs: number; agents: number; costMicros: number }>()
+): Promise<Map<string, ModelUsage>> {
+  const usage = new Map<string, ModelUsage>()
   if (!tenantId) return usage
   try {
     const rows = (await em.getConnection().execute(
-      `select model, count(*)::int as runs, count(distinct agent_id)::int as agents, coalesce(sum(cost_micros), 0)::bigint as cost_micros
-         from agent_runs
-        where tenant_id = ? and deleted_at is null and model is not null and created_at >= ?
-        group by model`,
+      `select ar.model,
+              count(*)::int as runs,
+              count(distinct ar.agent_id)::int as agents,
+              coalesce(sum(ar.cost_micros), 0)::bigint as cost_micros,
+              array_remove(array_agg(distinct coalesce(s.provider, nullif(split_part(split_part(ar.pricing_version_id, ':', 3), '/', 1), ''))), null) as providers
+         from agent_runs ar
+         left join agent_model_price_schedules s on s.id::text = ar.pricing_version_id
+        where ar.tenant_id = ? and ar.deleted_at is null and ar.model is not null and ar.created_at >= ?
+        group by ar.model`,
       [tenantId, new Date(Date.now() - days * 24 * 60 * 60 * 1000)],
-    )) as Array<{ model: string; runs: number; agents: number; cost_micros: string | number }>
-    for (const row of rows) usage.set(row.model, { runs: row.runs, agents: row.agents, costMicros: Number(row.cost_micros) })
+    )) as Array<{ model: string; runs: number; agents: number; cost_micros: string | number; providers: string[] | null }>
+    for (const row of rows) {
+      usage.set(row.model, { runs: row.runs, agents: row.agents, costMicros: Number(row.cost_micros), providers: row.providers ?? [] })
+    }
   } catch (error) {
     logger.warn('model usage lookup failed', { error: error instanceof Error ? error.message : String(error) })
   }
   return usage
 }
 
-export type CatalogQuery = { q?: string | null; provider?: string | null; onlyAvailable?: boolean; onlyUsed?: boolean }
+/**
+ * One catalog row per used model carries its usage — otherwise every provider
+ * that lists the same model id would show the same spend. Preference: the
+ * provider that priced the runs, then a provider that serves the model, then
+ * the first row in source order.
+ */
+const SOURCE_PRECEDENCE = ['override', 'env', 'litellm', 'models_dev', 'builtin']
+
+function sourceRank(source: string): number {
+  const rank = SOURCE_PRECEDENCE.indexOf(source)
+  return rank === -1 ? SOURCE_PRECEDENCE.length : rank
+}
+
+export function usageOwnerKeys(
+  rows: ReadonlyArray<{ key: string; provider: string; model: string; available: boolean; source: string }>,
+  usage: ReadonlyMap<string, ModelUsage>,
+): Map<string, string> {
+  const owners = new Map<string, string>()
+  const byModel = new Map<string, Array<{ key: string; provider: string; available: boolean; source: string }>>()
+  for (const row of rows) {
+    if (!usage.has(row.model)) continue
+    const list = byModel.get(row.model) ?? []
+    list.push(row)
+    byModel.set(row.model, list)
+  }
+  for (const [model, candidates] of byModel) {
+    const providers = usage.get(model)?.providers ?? []
+    const owner =
+      candidates.find((row) => providers.includes(row.provider)) ??
+      candidates.find((row) => row.available) ??
+      [...candidates].sort((left, right) => sourceRank(left.source) - sourceRank(right.source) || left.key.localeCompare(right.key))[0]
+    owners.set(owner.key, model)
+  }
+  return owners
+}
+
+export type CatalogQuery = { q?: string | null; provider?: string | null; onlyAvailable?: boolean; onlyUsed?: boolean; models?: readonly string[] }
 
 export async function listEffectiveCatalog(
   em: EntityManager,
@@ -104,8 +153,11 @@ export async function listEffectiveCatalog(
   query: CatalogQuery,
   availableKeys: ReadonlySet<string>,
 ): Promise<CatalogItem[]> {
-  const rows = await loadDbSchedules(em, tenantId)
-  const all: PriceSchedule[] = [...rows.map(scheduleFromRow), ...envSchedules(), ...builtinSchedules()]
+  const models = query.models && query.models.length > 0 ? new Set(query.models) : null
+  const rows = await loadDbSchedules(em, tenantId, models ? { model: { $in: [...models] } } : {})
+  const all: PriceSchedule[] = [...rows.map(scheduleFromRow), ...envSchedules(), ...builtinSchedules()].filter(
+    (schedule) => !models || models.has(schedule.model),
+  )
   const byKey = new Map<string, PriceSchedule[]>()
   for (const schedule of all) {
     const provider = schedule.provider || 'unknown'
@@ -117,7 +169,7 @@ export async function listEffectiveCatalog(
   const usage = await loadModelUsage(em, tenantId)
   const now = new Date()
   const needle = query.q?.trim().toLowerCase() ?? ''
-  const items: CatalogItem[] = []
+  const candidates: Array<{ key: string; provider: string; model: string; available: boolean; source: string; schedule: PriceSchedule }> = []
   for (const [key, schedules] of byKey) {
     const [provider, ...rest] = key.split('/')
     const model = rest.join('/')
@@ -126,10 +178,22 @@ export async function listEffectiveCatalog(
     const picked = pickSchedule(schedules, { model, provider, at: now })
     if (!picked) continue
     const available = availableKeys.has(key) || availableKeys.has(`*/${model}`)
-    const modelUsage = usage.get(model) ?? null
     if (query.onlyAvailable && !available) continue
+    candidates.push({ key, provider, model, available, source: picked.source, schedule: picked })
+  }
+  const owners = usageOwnerKeys(candidates, usage)
+  const items: CatalogItem[] = []
+  for (const candidate of candidates) {
+    const ownedModel = owners.get(candidate.key)
+    const modelUsage = ownedModel ? usage.get(ownedModel) ?? null : null
     if (query.onlyUsed && !modelUsage) continue
-    items.push(toCatalogItem(picked, available, modelUsage))
+    items.push(
+      toCatalogItem(
+        candidate.schedule,
+        candidate.available,
+        modelUsage ? { runs: modelUsage.runs, agents: modelUsage.agents, costMicros: modelUsage.costMicros } : null,
+      ),
+    )
   }
   return items.sort(
     (left, right) =>

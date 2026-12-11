@@ -48,7 +48,7 @@ async function resolveModel(agent: { id: string; defaultProvider: string | null;
     source = resolution.source ?? source
   }
   if (!modelId) return { providerId, modelId, source, price: null }
-  const search = new URLSearchParams({ q: modelIdCandidates(modelId).at(-1) ?? modelId })
+  const search = new URLSearchParams({ model: modelId })
   if (providerId) search.set('provider', providerId)
   const catalog = await apiCall<CatalogResponse>(`/api/agent_orchestrator/pricing/models?${search.toString()}`).catch(() => null)
   const item = catalog?.ok ? matchCatalogItem(catalog.result?.items ?? [], providerId, modelId) : null

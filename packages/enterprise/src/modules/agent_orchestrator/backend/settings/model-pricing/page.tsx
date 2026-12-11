@@ -10,7 +10,7 @@
 
 import * as React from 'react'
 import type { LegacyColumnDef as ColumnDef } from '@tanstack/react-table/legacy'
-import { Plus, RotateCw, TriangleAlert, PlugZap } from 'lucide-react'
+import { CloudDownload, Plus, RotateCw, Scale, TriangleAlert, PlugZap } from 'lucide-react'
 import { Page, PageBody, PageHeader } from '@open-mercato/ui/backend/Page'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { Tag } from '@open-mercato/ui/primitives/tag'
@@ -20,16 +20,26 @@ import { SegmentedControl, SegmentedControlItem } from '@open-mercato/ui/primiti
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@open-mercato/ui/primitives/select'
 import { DataTable } from '@open-mercato/ui/backend/DataTable'
 import { LoadingMessage, ErrorMessage } from '@open-mercato/ui/backend/detail'
-import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
+import { apiCall, apiCallOrThrow } from '@open-mercato/ui/backend/utils/apiCall'
+import { useGuardedMutation } from '@open-mercato/ui/backend/injection/useGuardedMutation'
+import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { useBackendChrome } from '@open-mercato/ui/backend/BackendChromeProvider'
 import { hasFeature } from '@open-mercato/shared/security/features'
 import { useT, useLocale } from '@open-mercato/shared/lib/i18n/context'
 import { formatCost } from '../../../components/types'
 import { PriceDetailDrawer } from './PriceDetailDrawer'
 import { PriceOverrideDrawer, type OverridePrefill } from './PriceOverrideDrawer'
+import { DISCREPANCIES_URL, PriceDiscrepanciesDrawer } from './PriceDiscrepanciesDrawer'
 import { SOURCE_TAG_VARIANT, formatRate, formatTokens, type CatalogItemView, type CatalogResponse } from './pricingView'
 
 const CATALOG_URL = '/api/agent_orchestrator/pricing/models'
+const SYNC_URL = '/api/agent_orchestrator/pricing/sync'
+
+type SyncSummary = {
+  skipped: boolean
+  sources: Array<{ source: string; inserted: number; error: string | null }>
+  discrepanciesOpened: number
+}
 type Scope = 'used' | 'available' | 'all'
 
 export default function ModelPricingPage() {
@@ -48,10 +58,31 @@ export default function ModelPricingPage() {
   const [prefill, setPrefill] = React.useState<OverridePrefill | null>(null)
   const [page, setPage] = React.useState(1)
   const [pageSize, setPageSize] = React.useState(20)
+  const [openDiscrepancies, setOpenDiscrepancies] = React.useState(0)
+  const [discrepanciesOpen, setDiscrepanciesOpen] = React.useState(false)
+  const [syncing, setSyncing] = React.useState(false)
+  const { runMutation, retryLastMutation } = useGuardedMutation<Record<string, unknown>>({
+    contextId: 'agent_orchestrator.pricing.catalog',
+  })
+
+  const loadDiscrepancyCount = React.useCallback(async () => {
+    const call = await apiCall<{ openCount?: number }>(`${DISCREPANCIES_URL}?status=open&limit=1`)
+    setOpenDiscrepancies(call.ok ? call.result?.openCount ?? 0 : 0)
+  }, [])
+
+  const [debouncedQuery, setDebouncedQuery] = React.useState('')
+  React.useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [query])
 
   const load = React.useCallback(async (refresh = false) => {
     setLoading(true)
-    const call = await apiCall<CatalogResponse>(refresh ? `${CATALOG_URL}?refresh=true` : CATALOG_URL)
+    const params = new URLSearchParams({ scope, page: String(page), pageSize: String(pageSize) })
+    if (debouncedQuery) params.set('q', debouncedQuery)
+    if (provider !== 'all') params.set('provider', provider)
+    if (refresh) params.set('refresh', 'true')
+    const call = await apiCall<CatalogResponse>(`${CATALOG_URL}?${params.toString()}`)
     if (call.ok && call.result) {
       setData(call.result)
       setError(null)
@@ -59,29 +90,47 @@ export default function ModelPricingPage() {
       setError(t('agent_orchestrator.pricing.loadError'))
     }
     setLoading(false)
-  }, [t])
+  }, [t, scope, page, pageSize, debouncedQuery, provider])
 
   React.useEffect(() => { void load() }, [load])
+  React.useEffect(() => { void loadDiscrepancyCount() }, [loadDiscrepancyCount])
+
+  const syncNow = React.useCallback(async () => {
+    setSyncing(true)
+    try {
+      const summary = await runMutation({
+        operation: async () => (await apiCallOrThrow<SyncSummary>(SYNC_URL, { method: 'POST' })).result,
+        context: { contextId: 'agent_orchestrator.pricing.catalog', retryLastMutation },
+        mutationPayload: {},
+      })
+      if (summary?.skipped) {
+        flash(t('agent_orchestrator.pricing.sync.skipped', 'Price sync is switched off for this deployment.'), 'info')
+      } else {
+        const inserted = summary?.sources.reduce((sum, source) => sum + source.inserted, 0) ?? 0
+        const failed = summary?.sources.filter((source) => source.error).map((source) => t(`agent_orchestrator.pricing.source.${source.source}`, source.source)) ?? []
+        flash(
+          failed.length > 0
+            ? t('agent_orchestrator.pricing.sync.partial', 'Synced {count} price changes; unreachable: {sources}.', { count: inserted, sources: failed.join(', ') })
+            : t('agent_orchestrator.pricing.sync.done', 'Synced {count} price changes, {discrepancies} new discrepancies.', { count: inserted, discrepancies: summary?.discrepanciesOpened ?? 0 }),
+          failed.length > 0 ? 'warning' : 'success',
+        )
+      }
+      await Promise.all([load(), loadDiscrepancyCount()])
+    } catch {
+      flash(t('agent_orchestrator.pricing.sync.error', 'Price sync failed.'), 'error')
+    } finally {
+      setSyncing(false)
+    }
+  }, [runMutation, retryLastMutation, t, load, loadDiscrepancyCount])
 
   const items = data?.items ?? []
-  const providerOptions = React.useMemo(() => Array.from(new Set(items.map((item) => item.provider))).sort(), [items])
-  const usedCount = items.filter((item) => item.usage).length
-  const availableCount = items.filter((item) => item.available).length
+  const counts = data?.counts ?? { all: 0, available: 0, used: 0 }
+  const providerOptions = data?.providerOptions ?? []
+  const total = data?.total ?? 0
 
-  const filtered = React.useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return items.filter((item) => {
-      if (scope === 'used' && !item.usage) return false
-      if (scope === 'available' && !item.available) return false
-      if (provider !== 'all' && item.provider !== provider) return false
-      return !needle || item.key.toLowerCase().includes(needle)
-    })
-  }, [items, query, scope, provider])
+  React.useEffect(() => { setPage(1) }, [debouncedQuery, scope, provider])
 
-  React.useEffect(() => { setPage(1) }, [query, scope, provider])
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
-  const pagedRows = filtered.slice((page - 1) * pageSize, page * pageSize)
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   const openOverride = React.useCallback((value: OverridePrefill | null) => {
     setPrefill(value)
@@ -176,6 +225,12 @@ export default function ModelPricingPage() {
               {t('agent_orchestrator.pricing.refresh')}
             </Button>
             {canManage ? (
+              <Button variant="outline" onClick={() => void syncNow()} disabled={syncing}>
+                <CloudDownload className="size-4" />
+                {syncing ? t('agent_orchestrator.pricing.sync.running', 'Syncing…') : t('agent_orchestrator.pricing.sync.action', 'Sync now')}
+              </Button>
+            ) : null}
+            {canManage ? (
               <Button onClick={() => openOverride(null)}>
                 <Plus className="size-4" />
                 {t('agent_orchestrator.pricing.addOverride')}
@@ -211,6 +266,18 @@ export default function ModelPricingPage() {
               </span>
             </div>
 
+            {openDiscrepancies > 0 ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-text">
+                <Scale className="size-4 shrink-0" />
+                <span>
+                  {t('agent_orchestrator.pricing.discrepancies.banner', '{count} prices differ between LiteLLM and models.dev', { count: openDiscrepancies })}
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => setDiscrepanciesOpen(true)}>
+                  {t('agent_orchestrator.pricing.discrepancies.review', 'Review')}
+                </Button>
+              </div>
+            ) : null}
+
             {unpriced.length > 0 ? (
               <div className="flex flex-wrap items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-text">
                 <TriangleAlert className="size-4 shrink-0" />
@@ -238,9 +305,9 @@ export default function ModelPricingPage() {
                 className="w-full max-w-xs"
               />
               <SegmentedControl value={scope} onValueChange={(value) => setScope(value as Scope)}>
-                <SegmentedControlItem value="all">{t('agent_orchestrator.pricing.scope.all', 'All ({count})', { count: items.length })}</SegmentedControlItem>
-                <SegmentedControlItem value="available">{t('agent_orchestrator.pricing.scope.available', 'Available ({count})', { count: availableCount })}</SegmentedControlItem>
-                <SegmentedControlItem value="used">{t('agent_orchestrator.pricing.scope.used', 'Used ({count})', { count: usedCount })}</SegmentedControlItem>
+                <SegmentedControlItem value="all">{t('agent_orchestrator.pricing.scope.all', 'All ({count})', { count: counts.all })}</SegmentedControlItem>
+                <SegmentedControlItem value="available">{t('agent_orchestrator.pricing.scope.available', 'Available ({count})', { count: counts.available })}</SegmentedControlItem>
+                <SegmentedControlItem value="used">{t('agent_orchestrator.pricing.scope.used', 'Used ({count})', { count: counts.used })}</SegmentedControlItem>
               </SegmentedControl>
               <Select value={provider} onValueChange={setProvider}>
                 <SelectTrigger className="w-44">
@@ -257,12 +324,12 @@ export default function ModelPricingPage() {
 
             <DataTable<CatalogItemView>
               columns={columns}
-              data={pagedRows}
+              data={items}
               onRowClick={(row) => setSelected(row)}
               pagination={{
                 page,
                 pageSize,
-                total: filtered.length,
+                total,
                 totalPages,
                 onPageChange: setPage,
                 pageSizeOptions: [20, 50, 100],
@@ -279,6 +346,12 @@ export default function ModelPricingPage() {
         onOpenChange={(open) => { if (!open) setSelected(null) }}
         onAddVersion={(value) => openOverride(value)}
         onChanged={() => void load()}
+      />
+      <PriceDiscrepanciesDrawer
+        open={discrepanciesOpen}
+        canManage={canManage}
+        onOpenChange={setDiscrepanciesOpen}
+        onChanged={() => void loadDiscrepancyCount()}
       />
       <PriceOverrideDrawer
         open={overrideOpen}

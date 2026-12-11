@@ -24,6 +24,10 @@ export type ProviderStatusView = { provider: string; modelCount: number; error: 
 export type CatalogResponse = {
   items?: CatalogItemView[]
   total?: number
+  page?: number
+  pageSize?: number
+  counts?: { all: number; available: number; used: number }
+  providerOptions?: string[]
   providers?: ProviderStatusView[]
   unpricedModels?: Array<{ provider: string; model: string }>
   builtinSnapshotDate?: string
