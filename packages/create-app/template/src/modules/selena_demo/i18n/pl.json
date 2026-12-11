@@ -518,6 +518,8 @@
   "selena_demo.lotAlerts.loadError": "Nie udało się wczytać alertów partii.",
   "selena_demo.lotAlerts.loading": "Ładowanie alertów partii…",
   "selena_demo.lotAlerts.title": "Alerty jakościowe partii",
+  "selena_demo.messageObjects.claim.notFound": "Nie znaleziono",
+  "selena_demo.messageObjects.claim.title": "Reklamacja",
   "selena_demo.nav.group": "Demo Selena",
   "selena_demo.notifications.goodwillGranted.body": "Rabat {pct}% na {sku} przy następnym zamówieniu.",
   "selena_demo.notifications.goodwillGranted.title": "Przyznano gest handlowy",

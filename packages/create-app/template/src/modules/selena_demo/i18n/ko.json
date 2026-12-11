@@ -518,6 +518,8 @@
   "selena_demo.lotAlerts.loadError": "Could not load lot alerts.",
   "selena_demo.lotAlerts.loading": "Loading lot alerts…",
   "selena_demo.lotAlerts.title": "Lot quality alerts",
+  "selena_demo.messageObjects.claim.notFound": "찾을 수 없음",
+  "selena_demo.messageObjects.claim.title": "보증 클레임",
   "selena_demo.nav.group": "Selena demo",
   "selena_demo.notifications.goodwillGranted.body": "{pct}% discount on {sku} offered on the next order.",
   "selena_demo.notifications.goodwillGranted.title": "Goodwill offer granted",

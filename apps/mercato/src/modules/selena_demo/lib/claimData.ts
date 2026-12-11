@@ -444,7 +444,7 @@ export async function findAccessibleClaimOrganizationId(
 
 const INTAKE_EMAIL_PREFIX = 'From: '
 
-async function loadIntakeEmail(em: EntityManager, scope: SelenaDataScope, claimId: string): Promise<string | null> {
+export async function loadIntakeEmail(em: EntityManager, scope: SelenaDataScope, claimId: string): Promise<string | null> {
   const comments = await findWithDecryption(
     em,
     WarrantyClaimEvent,

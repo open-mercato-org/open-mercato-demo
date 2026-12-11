@@ -14,6 +14,7 @@ import {
   type SelenaProposedStatus,
 } from '../data/validators'
 import { SELENA_REJECTION_REASON_APPLICATION_ERROR } from './constants'
+import { sendCustomerReplyEmail } from './replyEmail'
 import { queryFirst, queryRows, readStringColumn } from './db'
 import { SELENA_INTEGRITY_RULES } from './gate/integrityCheckers'
 import { assessTemperature, evaluateGate, SELENA_ACTIVE_GATE_RULES, type TemperatureAssessment } from './gate/rules'
@@ -320,6 +321,7 @@ export async function recordCustomerReply(
 ): Promise<{ claimId: string; recorded: true; language: string }> {
   await runNestedCommand(ctx, 'warranty_claims.claim.comment', { claimId, body: buildCustomerReplyComment(reply), visibility: 'customer' })
   await runNestedCommand(ctx, 'warranty_claims.claim.comment', { claimId, body: buildPolishTranslationComment(reply), visibility: 'internal' })
+  await sendCustomerReplyEmail(ctx, scope, claimId, reply)
   await notify({ container: ctx.container, scope, claimId, language: reply.language })
   return { claimId, recorded: true, language: reply.language }
 }
