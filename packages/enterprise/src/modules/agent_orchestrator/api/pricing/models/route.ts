@@ -6,7 +6,9 @@ import { getAuthFromRequest } from '@open-mercato/shared/lib/auth/server'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import { pricingCatalogQuerySchema } from '../../../data/validators'
 import { modelIdCandidates } from '../../../lib/pricing/modelIds'
-import { availableKeySet, listEffectiveCatalog, listProviderModels, unpricedProviderModels } from '../../../lib/pricing/catalogService'
+import { availableKeySet, listEffectiveCatalog, listProviderModels, loadModelUsage, unpricedProviderModels, type CatalogItem } from '../../../lib/pricing/catalogService'
+import { isTrackedItem, loadTrackedModelSets, trackedModelIds, type TrackedModelSets } from '../../../lib/pricing/watchedModels'
+import { resolveRequestOrganizationId } from '../../../lib/requestOrganization'
 import { BUILTIN_PRICE_SNAPSHOT } from '../../../lib/pricing/builtinSnapshot'
 import { agentOrchestratorTag } from '../../openapi'
 
@@ -30,35 +32,62 @@ export async function GET(req: Request) {
   const container = await createRequestContainer()
   const em = (container.resolve('em') as EntityManager).fork()
   const query = parsed.data
+  const tenantId = auth.tenantId ?? null
+  const organizationId = tenantId ? await resolveRequestOrganizationId({ req, auth, container }) : null
   const providers = await listProviderModels({ refresh: query.refresh })
-  const catalog = await listEffectiveCatalog(
-    em,
-    auth.tenantId ?? null,
-    query.model ? { models: modelIdCandidates(query.model) } : {},
-    availableKeySet(providers),
-  )
+  const availableKeys = availableKeySet(providers)
+  const tracked: TrackedModelSets | null =
+    tenantId && organizationId ? await loadTrackedModelSets(em, { tenantId, organizationId }) : null
+  const usage = await loadModelUsage(em, tenantId)
+  const scope = query.scope ?? (query.onlyAvailable ? 'available' : query.onlyUsed ? 'used' : 'all')
+  const trackedOnly = scope === 'tracked' && !query.model
+  const models = query.model
+    ? modelIdCandidates(query.model)
+    : trackedOnly
+      ? trackedModelIds(tracked ?? { watchedKeys: new Set(), agentKeys: new Set(), agentModels: new Set(), overrideKeys: new Set() }, usage.keys())
+      : undefined
+  const catalog =
+    models && models.length === 0 ? [] : await listEffectiveCatalog(em, tenantId, { models, usage }, availableKeys)
+  const isTracked = (item: CatalogItem) => (tracked ? isTrackedItem(item, tracked) : item.usage != null || item.source === 'override')
   const needle = query.q?.trim().toLowerCase() ?? ''
-  const matching = needle ? catalog.filter((item) => item.key.toLowerCase().includes(needle)) : catalog
+  const matching = (needle ? catalog.filter((item) => item.key.toLowerCase().includes(needle)) : catalog).filter(
+    (item) => !trackedOnly || isTracked(item),
+  )
   const providerOptions = [...new Set(matching.map((item) => item.provider))].sort()
   const byProvider = query.provider ? matching.filter((item) => item.provider === query.provider) : matching
-  const onlyAvailable = query.onlyAvailable || query.scope === 'available'
-  const onlyUsed = query.onlyUsed || query.scope === 'used'
-  const scoped = byProvider.filter((item) => (!onlyAvailable || item.available) && (!onlyUsed || item.usage != null))
+  const scoped = byProvider.filter(
+    (item) =>
+      (scope !== 'available' || item.available) &&
+      (scope !== 'used' || item.usage != null) &&
+      (scope !== 'tracked' || isTracked(item)),
+  )
   const page = query.page ?? 1
-  const items = query.pageSize ? scoped.slice((page - 1) * query.pageSize, page * query.pageSize) : scoped
+  const pageItems = query.pageSize ? scoped.slice((page - 1) * query.pageSize, page * query.pageSize) : scoped
+  const items = pageItems.map((item) => ({ ...item, watched: tracked?.watchedKeys.has(item.key) ?? false }))
+  let unpricedModels: Array<{ provider: string; model: string }> = []
+  if (!query.model) {
+    const providerModelIds = providers.flatMap((listing) => listing.models.flatMap((model) => modelIdCandidates(model)))
+    const priced = trackedOnly
+      ? providerModelIds.length > 0
+        ? await listEffectiveCatalog(em, tenantId, { models: providerModelIds, usage }, availableKeys)
+        : []
+      : catalog
+    unpricedModels = unpricedProviderModels(providers, priced)
+  }
   return NextResponse.json({
     items,
     total: scoped.length,
     page,
     pageSize: query.pageSize ?? scoped.length,
     counts: {
-      all: byProvider.length,
-      available: byProvider.filter((item) => item.available).length,
+      tracked: byProvider.filter(isTracked).length,
+      all: trackedOnly ? null : byProvider.length,
+      available: trackedOnly ? null : byProvider.filter((item) => item.available).length,
       used: byProvider.filter((item) => item.usage != null).length,
     },
     providerOptions,
     providers: providers.map((entry) => ({ provider: entry.provider, modelCount: entry.models.length, error: entry.error, fetchedAt: entry.fetchedAt })),
-    unpricedModels: query.model ? [] : unpricedProviderModels(providers, catalog),
+    unpricedModels,
     builtinSnapshotDate: BUILTIN_PRICE_SNAPSHOT.snapshotDate,
   })
 }
@@ -81,6 +110,7 @@ const catalogItemSchema = z.object({
   hasServiceTiers: z.boolean(),
   available: z.boolean(),
   usage: z.object({ runs: z.number(), agents: z.number(), costMicros: z.number() }).nullable(),
+  watched: z.boolean(),
 })
 
 export const openApi: OpenApiRouteDoc = {
@@ -90,7 +120,7 @@ export const openApi: OpenApiRouteDoc = {
     GET: {
       summary: 'List the effective model prices for the tenant',
       description:
-        'Paged with `page`/`pageSize` (all rows when `pageSize` is omitted); `scope`, `provider` and `q` filter, while `counts` and `providerOptions` describe the search before scope and provider filters. `model` narrows to one model id (and its dated aliases) without loading the whole catalog. One row per provider/model with the price version in force (tenant override, deployment env, LiteLLM, models.dev, or the built-in snapshot), standard-tier rates per 1M tokens, whether a connected provider serves the model, and 30-day usage by the tenant’s agents. Provider model lists come from each configured provider’s /models endpoint (keys never leave the server). Gated by agent_orchestrator.agents.view.',
+        'Paged with `page`/`pageSize` (all rows when `pageSize` is omitted); `scope`, `provider` and `q` filter. `scope=tracked` returns only the models the organization cares about (watched, used in 30 days, overridden, or set as an agent default) without loading the whole catalog, so `counts.all` and `counts.available` are null there, while `counts` and `providerOptions` describe the search before scope and provider filters. `model` narrows to one model id (and its dated aliases) without loading the whole catalog. One row per provider/model with the price version in force (tenant override, deployment env, LiteLLM, models.dev, or the built-in snapshot), standard-tier rates per 1M tokens, whether a connected provider serves the model, and 30-day usage by the tenant’s agents. Provider model lists come from each configured provider’s /models endpoint (keys never leave the server). Gated by agent_orchestrator.agents.view.',
       query: pricingCatalogQuerySchema,
       responses: [
         {
@@ -101,7 +131,7 @@ export const openApi: OpenApiRouteDoc = {
             total: z.number(),
             page: z.number(),
             pageSize: z.number(),
-            counts: z.object({ all: z.number(), available: z.number(), used: z.number() }),
+            counts: z.object({ tracked: z.number(), all: z.number().nullable(), available: z.number().nullable(), used: z.number() }),
             providerOptions: z.array(z.string()),
             providers: z.array(z.object({ provider: z.string(), modelCount: z.number(), error: z.string().nullable(), fetchedAt: z.string() })),
             unpricedModels: z.array(z.object({ provider: z.string(), model: z.string() })),

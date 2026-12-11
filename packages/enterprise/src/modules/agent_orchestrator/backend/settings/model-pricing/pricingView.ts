@@ -17,6 +17,7 @@ export type CatalogItemView = {
   hasServiceTiers: boolean
   available: boolean
   usage: { runs: number; agents: number; costMicros: number } | null
+  watched?: boolean
 }
 
 export type ProviderStatusView = { provider: string; modelCount: number; error: string | null; fetchedAt: string }
@@ -26,7 +27,7 @@ export type CatalogResponse = {
   total?: number
   page?: number
   pageSize?: number
-  counts?: { all: number; available: number; used: number }
+  counts?: { tracked: number; all: number | null; available: number | null; used: number }
   providerOptions?: string[]
   providers?: ProviderStatusView[]
   unpricedModels?: Array<{ provider: string; model: string }>

@@ -2109,3 +2109,38 @@ export class AgentPricingDiscrepancy {
   @Property({ name: 'updated_at', type: Date, onCreate: () => new Date(), onUpdate: () => new Date() })
   updatedAt: Date = new Date()
 }
+
+/**
+ * A model the organization keeps an eye on in the price catalog. The default
+ * "Tracked" view joins these with used, overridden and agent-configured models,
+ * so it never has to load the whole multi-source catalog.
+ */
+@Entity({ tableName: 'agent_pricing_watched_models' })
+@Unique({ name: 'agent_pricing_watched_models_key_uq', properties: ['tenantId', 'organizationId', 'provider', 'model'] })
+export class AgentPricingWatchedModel {
+  [OptionalProps]?: 'createdBy' | 'createdAt' | 'updatedAt'
+
+  @PrimaryKey({ type: 'uuid', defaultRaw: 'gen_random_uuid()' })
+  id!: string
+
+  @Property({ name: 'tenant_id', type: 'uuid' })
+  tenantId!: string
+
+  @Property({ name: 'organization_id', type: 'uuid' })
+  organizationId!: string
+
+  @Property({ name: 'provider', type: 'varchar', length: 64 })
+  provider!: string
+
+  @Property({ name: 'model', type: 'varchar', length: 256 })
+  model!: string
+
+  @Property({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy?: string | null
+
+  @Property({ name: 'created_at', type: Date, onCreate: () => new Date() })
+  createdAt: Date = new Date()
+
+  @Property({ name: 'updated_at', type: Date, onCreate: () => new Date(), onUpdate: () => new Date() })
+  updatedAt: Date = new Date()
+}

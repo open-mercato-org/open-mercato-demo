@@ -2460,11 +2460,17 @@ export const pricingCatalogQuerySchema = z.object({
   onlyAvailable: queryBooleanSchema,
   onlyUsed: queryBooleanSchema,
   refresh: queryBooleanSchema,
-  scope: z.enum(['all', 'available', 'used']).optional(),
+  scope: z.enum(['tracked', 'all', 'available', 'used']).optional(),
   model: pricingModelIdSchema.optional(),
   page: z.coerce.number().int().min(1).optional(),
   pageSize: z.coerce.number().int().min(1).max(100).optional(),
 })
+
+export const pricingWatchedModelSchema = z.object({
+  provider: pricingProviderIdSchema,
+  model: pricingModelIdSchema,
+})
+export type PricingWatchedModelInput = z.infer<typeof pricingWatchedModelSchema>
 
 export const PRICING_DISCREPANCY_STATUSES = ['open', 'accepted', 'dismissed', 'outdated'] as const
 export type PricingDiscrepancyStatus = (typeof PRICING_DISCREPANCY_STATUSES)[number]

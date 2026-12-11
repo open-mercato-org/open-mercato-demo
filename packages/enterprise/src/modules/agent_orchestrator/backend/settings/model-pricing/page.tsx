@@ -10,9 +10,10 @@
 
 import * as React from 'react'
 import type { LegacyColumnDef as ColumnDef } from '@tanstack/react-table/legacy'
-import { CloudDownload, Plus, RotateCw, Scale, TriangleAlert, PlugZap } from 'lucide-react'
+import { CloudDownload, Plus, RotateCw, Scale, Star, TriangleAlert, PlugZap } from 'lucide-react'
 import { Page, PageBody, PageHeader } from '@open-mercato/ui/backend/Page'
 import { Button } from '@open-mercato/ui/primitives/button'
+import { IconButton } from '@open-mercato/ui/primitives/icon-button'
 import { Tag } from '@open-mercato/ui/primitives/tag'
 import { StatusBadge } from '@open-mercato/ui/primitives/status-badge'
 import { SearchInput } from '@open-mercato/ui/primitives/search-input'
@@ -26,6 +27,7 @@ import { flash } from '@open-mercato/ui/backend/FlashMessages'
 import { useBackendChrome } from '@open-mercato/ui/backend/BackendChromeProvider'
 import { hasFeature } from '@open-mercato/shared/security/features'
 import { useT, useLocale } from '@open-mercato/shared/lib/i18n/context'
+import { cn } from '@open-mercato/shared/lib/utils'
 import { formatCost } from '../../../components/types'
 import { PriceDetailDrawer } from './PriceDetailDrawer'
 import { PriceOverrideDrawer, type OverridePrefill } from './PriceOverrideDrawer'
@@ -34,13 +36,14 @@ import { SOURCE_TAG_VARIANT, formatRate, formatTokens, type CatalogItemView, typ
 
 const CATALOG_URL = '/api/agent_orchestrator/pricing/models'
 const SYNC_URL = '/api/agent_orchestrator/pricing/sync'
+const WATCHED_URL = '/api/agent_orchestrator/pricing/watched'
 
 type SyncSummary = {
   skipped: boolean
   sources: Array<{ source: string; inserted: number; error: string | null }>
   discrepanciesOpened: number
 }
-type Scope = 'used' | 'available' | 'all'
+type Scope = 'tracked' | 'used' | 'available' | 'all'
 
 export default function ModelPricingPage() {
   const t = useT()
@@ -51,7 +54,7 @@ export default function ModelPricingPage() {
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [query, setQuery] = React.useState('')
-  const [scope, setScope] = React.useState<Scope>('all')
+  const [scope, setScope] = React.useState<Scope>('tracked')
   const [provider, setProvider] = React.useState<string>('all')
   const [selected, setSelected] = React.useState<CatalogItemView | null>(null)
   const [overrideOpen, setOverrideOpen] = React.useState(false)
@@ -123,8 +126,43 @@ export default function ModelPricingPage() {
     }
   }, [runMutation, retryLastMutation, t, load, loadDiscrepancyCount])
 
+  const toggleWatch = React.useCallback(
+    async (item: CatalogItemView) => {
+      const watch = !item.watched
+      setData((current) =>
+        current
+          ? { ...current, items: current.items?.map((entry) => (entry.key === item.key ? { ...entry, watched: watch } : entry)) }
+          : current,
+      )
+      try {
+        await runMutation({
+          operation: () =>
+            watch
+              ? apiCallOrThrow(WATCHED_URL, {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ provider: item.provider, model: item.model }),
+                })
+              : apiCallOrThrow(`${WATCHED_URL}?${new URLSearchParams({ provider: item.provider, model: item.model }).toString()}`, { method: 'DELETE' }),
+          context: { contextId: 'agent_orchestrator.pricing.catalog', retryLastMutation },
+          mutationPayload: { provider: item.provider, model: item.model, watched: watch },
+        })
+        if (scope === 'tracked') void load()
+      } catch {
+        setData((current) =>
+          current
+            ? { ...current, items: current.items?.map((entry) => (entry.key === item.key ? { ...entry, watched: !watch } : entry)) }
+            : current,
+        )
+        flash(t('agent_orchestrator.pricing.watch.error', 'Could not update the watched models.'), 'error')
+      }
+    },
+    [runMutation, retryLastMutation, scope, load, t],
+  )
+
   const items = data?.items ?? []
-  const counts = data?.counts ?? { all: 0, available: 0, used: 0 }
+  const counts = data?.counts ?? { tracked: 0, all: null, available: null, used: 0 }
+
   const providerOptions = data?.providerOptions ?? []
   const total = data?.total ?? 0
 
@@ -138,6 +176,35 @@ export default function ModelPricingPage() {
   }, [])
 
   const columns = React.useMemo<ColumnDef<CatalogItemView>[]>(() => [
+    {
+      id: 'watched',
+      header: '',
+      meta: { maxWidth: '3rem' },
+      cell: ({ row }) => {
+        const watched = !!row.original.watched
+        const label = watched
+          ? t('agent_orchestrator.pricing.watch.remove', 'Stop watching')
+          : t('agent_orchestrator.pricing.watch.add', 'Watch this model')
+        const icon = <Star className={cn('size-4', watched ? 'fill-current text-foreground' : 'text-muted-foreground')} />
+        if (!canManage) return watched ? <span title={label}>{icon}</span> : null
+        return (
+          <IconButton
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={label}
+            title={label}
+            data-testid="pricing-watch-toggle"
+            onClick={(event) => {
+              event.stopPropagation()
+              void toggleWatch(row.original)
+            }}
+          >
+            {icon}
+          </IconButton>
+        )
+      },
+    },
     {
       id: 'model',
       header: t('agent_orchestrator.pricing.columns.model'),
@@ -208,7 +275,7 @@ export default function ModelPricingPage() {
           <span className="text-muted-foreground">—</span>
         ),
     },
-  ], [t, locale])
+  ], [t, locale, canManage, toggleWatch])
 
   const providers = data?.providers ?? []
   const unpriced = data?.unpricedModels ?? []
@@ -305,8 +372,9 @@ export default function ModelPricingPage() {
                 className="w-full max-w-xs"
               />
               <SegmentedControl value={scope} onValueChange={(value) => setScope(value as Scope)}>
-                <SegmentedControlItem value="all">{t('agent_orchestrator.pricing.scope.all', 'All ({count})', { count: counts.all })}</SegmentedControlItem>
-                <SegmentedControlItem value="available">{t('agent_orchestrator.pricing.scope.available', 'Available ({count})', { count: counts.available })}</SegmentedControlItem>
+                <SegmentedControlItem value="tracked">{t('agent_orchestrator.pricing.scope.tracked', 'Tracked ({count})', { count: counts.tracked })}</SegmentedControlItem>
+                <SegmentedControlItem value="all">{counts.all == null ? t('agent_orchestrator.pricing.scope.allPlain', 'All') : t('agent_orchestrator.pricing.scope.all', 'All ({count})', { count: counts.all })}</SegmentedControlItem>
+                <SegmentedControlItem value="available">{counts.available == null ? t('agent_orchestrator.pricing.scope.availablePlain', 'Available') : t('agent_orchestrator.pricing.scope.available', 'Available ({count})', { count: counts.available })}</SegmentedControlItem>
                 <SegmentedControlItem value="used">{t('agent_orchestrator.pricing.scope.used', 'Used ({count})', { count: counts.used })}</SegmentedControlItem>
               </SegmentedControl>
               <Select value={provider} onValueChange={setProvider}>
@@ -326,6 +394,14 @@ export default function ModelPricingPage() {
               columns={columns}
               data={items}
               onRowClick={(row) => setSelected(row)}
+              emptyState={
+                scope === 'tracked'
+                  ? t(
+                      'agent_orchestrator.pricing.tracked.empty',
+                      'No tracked models yet. Models appear here once your agents use them, when you add a price override, or when you star them in All.',
+                    )
+                  : undefined
+              }
               pagination={{
                 page,
                 pageSize,

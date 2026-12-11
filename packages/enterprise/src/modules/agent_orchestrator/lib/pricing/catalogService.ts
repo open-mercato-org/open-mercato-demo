@@ -145,7 +145,14 @@ export function usageOwnerKeys(
   return owners
 }
 
-export type CatalogQuery = { q?: string | null; provider?: string | null; onlyAvailable?: boolean; onlyUsed?: boolean; models?: readonly string[] }
+export type CatalogQuery = {
+  q?: string | null
+  provider?: string | null
+  onlyAvailable?: boolean
+  onlyUsed?: boolean
+  models?: readonly string[]
+  usage?: ReadonlyMap<string, ModelUsage>
+}
 
 export async function listEffectiveCatalog(
   em: EntityManager,
@@ -166,7 +173,7 @@ export async function listEffectiveCatalog(
     list.push({ ...schedule, provider })
     byKey.set(key, list)
   }
-  const usage = await loadModelUsage(em, tenantId)
+  const usage = query.usage ?? (await loadModelUsage(em, tenantId))
   const now = new Date()
   const needle = query.q?.trim().toLowerCase() ?? ''
   const candidates: Array<{ key: string; provider: string; model: string; available: boolean; source: string; schedule: PriceSchedule }> = []
