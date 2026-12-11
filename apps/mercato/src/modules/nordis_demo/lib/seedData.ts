@@ -24,6 +24,8 @@ import {
   NORDIS_WORKFLOW_SAFE_COMMAND_IDS,
   type NordisOrgKey,
 } from './constants'
+import { findOneWithDecryption } from '@open-mercato/shared/lib/encryption/find'
+import { SalesOrder } from '@open-mercato/core/modules/sales/data/entities'
 import { queryFirst, readStringColumn } from './db'
 import { runNordisCommand, type NordisScope } from './commandContext'
 import type { SeedLogger, NordisTenantState } from './seedTenant'
@@ -476,6 +478,33 @@ export function buildInvoiceLineAmounts(invoice: NordisInvoiceSeed, taxRate: num
   })
 }
 
+async function orderHasCustomerSnapshot(ctx: SeedRunContext, scope: NordisScope, orderId: string): Promise<boolean> {
+  const order = await findOneWithDecryption(
+    ctx.em.fork(),
+    SalesOrder,
+    { id: orderId, tenantId: scope.tenantId, organizationId: scope.organizationId },
+    undefined,
+    scope,
+  )
+  const snapshot = order?.customerSnapshot
+  return !!snapshot && typeof snapshot === 'object' && 'customer' in snapshot
+}
+
+async function ensureOrderCustomerSnapshot(
+  ctx: SeedRunContext,
+  scope: NordisScope,
+  orderId: string,
+  customerEntityId: string,
+): Promise<void> {
+  if (await orderHasCustomerSnapshot(ctx, scope, orderId)) return
+  await runNordisCommand(ctx.container, scope, 'sales.orders.update', {
+    id: orderId,
+    tenantId: scope.tenantId,
+    organizationId: scope.organizationId,
+    customerEntityId,
+  })
+}
+
 async function ensureInvoice(
   ctx: SeedRunContext,
   invoice: NordisInvoiceSeed,
@@ -488,7 +517,10 @@ async function ensureInvoice(
   const scope = scopeFor(ctx.tenant, customer.orgKey)
   if (await findInvoiceId(ctx, scope, invoice.invoiceNumber)) {
     const existingOrderId = await findOrderId(ctx, scope, invoice.orderNumber)
-    if (existingOrderId) await linkInvoiceToOrder(ctx, scope, invoice.invoiceNumber, existingOrderId)
+    if (existingOrderId) {
+      await linkInvoiceToOrder(ctx, scope, invoice.invoiceNumber, existingOrderId)
+      await ensureOrderCustomerSnapshot(ctx, scope, existingOrderId, customerEntityId)
+    }
     return
   }
   const taxRate = ORG_TAX_RATES[customer.orgKey]
@@ -504,7 +536,6 @@ async function ensureInvoice(
       organizationId: scope.organizationId,
       orderNumber: invoice.orderNumber,
       customerEntityId,
-      customerSnapshot: { displayName: customer.displayName, primaryEmail: customer.primaryEmail },
       currencyCode: NORDIS_DEMO_CURRENCY,
       placedAt: invoice.issueDate,
       metadata: { nordisDemo: true, invoiceNumber: invoice.invoiceNumber },
