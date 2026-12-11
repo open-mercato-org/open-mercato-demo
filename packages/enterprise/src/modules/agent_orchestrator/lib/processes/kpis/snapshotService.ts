@@ -288,3 +288,32 @@ export async function computeProcessKpiSnapshot(
     agents,
   }
 }
+
+export type ProcessKpiSummaryItem = Pick<KpiResult, 'id' | 'indicator' | 'label' | 'unit' | 'value' | 'status'>
+
+export type ProcessKpiSummary = { window: KpiWindow; goal: string | null; kpis: ProcessKpiSummaryItem[] }
+
+export async function computeProcessKpiSummary(
+  em: EntityManager,
+  scope: ProcessScope,
+  definition: { id: string; goal?: string | null; kpis?: unknown; valueModel?: unknown },
+  window: KpiWindow,
+  now = new Date(),
+): Promise<ProcessKpiSummary | null> {
+  const kpis = parseKpis(definition.kpis)
+  if (kpis.length === 0) return null
+  const span = KPI_WINDOW_DAYS[window] * DAY
+  const from = new Date(now.getTime() - span)
+  const previousFrom = new Date(from.getTime() - span)
+  const valueModel = parseValueModel(definition.valueModel)
+  const [current, previous] = await Promise.all([
+    loadCaseFacts(em, scope, definition.id, from, now),
+    loadCaseFacts(em, scope, definition.id, previousFrom, from),
+  ])
+  const results = computeKpis({ kpis, current, previous, valueModel, from, to: now, now })
+  return {
+    window,
+    goal: definition.goal ?? null,
+    kpis: results.map(({ id, indicator, label, unit, value, status }) => ({ id, indicator, label, unit, value, status })),
+  }
+}

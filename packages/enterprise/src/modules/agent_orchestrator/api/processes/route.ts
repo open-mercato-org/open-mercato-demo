@@ -26,6 +26,7 @@ import {
 } from '../../lib/processes/materializeAgentWorkflow'
 import { authorizeProcessWorkflowGrant } from '../../lib/processes/workflowGrant'
 import { syncProcessSchedule } from '../../lib/tasks/schedule'
+import { computeProcessKpiSummary } from '../../lib/processes/kpis/snapshotService'
 import { withScheduleSemanticChecks } from '../../lib/tasks/scheduleValidation'
 import {
   createAgentOrchestratorCrudOpenApi,
@@ -193,6 +194,39 @@ export async function attachLastExecutionProjection(
 }
 
 /**
+ * Attach a `kpi_summary` (30-day value and status of each KPI, no insights) to
+ * every list item that defines KPIs. Cosmetic like `last_execution`: a failure
+ * for one definition leaves its summary null instead of failing the list.
+ */
+export async function attachKpiSummaryProjection(
+  em: EntityManager,
+  scope: { tenantId: string; organizationId: string },
+  items: Array<Record<string, unknown>>,
+  now = new Date(),
+): Promise<void> {
+  await Promise.all(
+    items.map(async (item) => {
+      item.kpi_summary = null
+      if (typeof item.id !== 'string' || !Array.isArray(item.kpis) || item.kpis.length === 0) return
+      try {
+        item.kpi_summary = await computeProcessKpiSummary(
+          em,
+          scope,
+          { id: item.id, goal: typeof item.goal === 'string' ? item.goal : null, kpis: item.kpis, valueModel: item.value_model ?? item.valueModel },
+          '30d',
+          now,
+        )
+      } catch (err) {
+        logger.warn('process definitions kpi summary projection failed', {
+          definitionId: item.id,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }),
+  )
+}
+
+/**
  * Attaches what the BOUND WORKFLOW knows about each definition: whether it is one
  * this process generated, the agent config inside it, and the execution grant.
  *
@@ -345,6 +379,7 @@ const crud = makeCrudRoute<
       const em = (ctx.container.resolve('em') as EntityManager).fork()
       await attachLastExecutionProjection(em, { tenantId, organizationId }, items)
       await attachWorkflowFacts(ctx.container, em, { tenantId, organizationId }, items)
+      await attachKpiSummaryProjection(em, { tenantId, organizationId }, items)
     },
     afterCreate: async (entity, ctx) => {
       const row = entity as ProcessDefinition
@@ -431,6 +466,23 @@ const processDefinitionListItemSchema = z.object({
   updated_at: z.string().nullable().optional(),
   last_execution: z
     .object({ status: z.string(), completed_at: z.string().nullable() })
+    .nullable()
+    .optional(),
+  kpi_summary: z
+    .object({
+      window: z.string(),
+      goal: z.string().nullable(),
+      kpis: z.array(
+        z.object({
+          id: z.string(),
+          indicator: z.string(),
+          label: z.string().nullable(),
+          unit: z.string(),
+          value: z.number().nullable(),
+          status: z.enum(['on_track', 'at_risk', 'off_track', 'no_data']),
+        }),
+      ),
+    })
     .nullable()
     .optional(),
   /** Derived, not stored: `single_agent` when the bound workflow is the one this definition generates. */

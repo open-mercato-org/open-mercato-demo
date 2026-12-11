@@ -33,7 +33,7 @@ export function humanizeFacetKey(key: string): string {
   return words || key
 }
 
-const STATUS_VARIANT: Record<KpiStatus, StatusBadgeVariant> = {
+export const KPI_STATUS_VARIANT: Record<KpiStatus, StatusBadgeVariant> = {
   on_track: 'success',
   at_risk: 'warning',
   off_track: 'error',
@@ -65,7 +65,7 @@ function KpiTile({ kpi, locale }: { kpi: KpiResult; locale: string }) {
       title={kpiTitle(t, kpi)}
       value={kpi.value}
       formatValue={(value) => formatKpiValue(kpi.unit, value, locale)}
-      headerAction={<StatusBadge variant={STATUS_VARIANT[kpi.status]} dot>{t(`agent_orchestrator.kpi.status.${kpi.status}`)}</StatusBadge>}
+      headerAction={<StatusBadge variant={KPI_STATUS_VARIANT[kpi.status]} dot>{t(`agent_orchestrator.kpi.status.${kpi.status}`)}</StatusBadge>}
       footer={
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
