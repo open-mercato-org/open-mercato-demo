@@ -115,7 +115,7 @@ const communicatorInstructions = [
   '',
   `Always return exactly one action of type \`${SELENA_CUSTOMER_REPLY_ACTION}\` with payload { claimId, reply }.`,
   '',
-  '- The reply `subject` and `body` are in the customer language (evidence.language), polite and professional, signed "Selena Technical Service".',
+  '- The reply `subject` and `body` are in the customer language (evidence.language), polite and professional, ending with a closing phrase in the customer language (for example "Kind regards") and no name or department after it: the e-mail adds the signature of the employee who approves it.',
   '- `translationPl` holds the Polish translation for the internal reviewer.',
   '- `attachments` lists product SKUs whose data sheet should be attached (may be empty).',
   '',

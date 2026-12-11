@@ -1,8 +1,26 @@
-import { parseIntakeSender, replyIdempotencyKey, sendCustomerReplyEmail } from '../lib/replyEmail'
+import { sendEmail } from '@open-mercato/shared/lib/email/send'
+import {
+  formatReplyDate,
+  parseIntakeSender,
+  replyEmailSubject,
+  replyFromHeader,
+  replyIdempotencyKey,
+  resolveReplyEmailCopy,
+  sendCustomerReplyEmail,
+} from '../lib/replyEmail'
 
 jest.mock('../lib/claimData', () => ({
-  loadIntakeEmail: jest.fn(async () => 'From: Rui Carvalho <rui.carvalho@construmat-porto.test>\nSubject: Espuma\n\nCorpo'),
+  loadSelenaClaim: jest.fn(async () => ({
+    found: true,
+    claimNumber: 'WTY-000007',
+    email: 'From: Rui Carvalho <rui.carvalho@construmat-porto.test>\nSubject: Espuma\n\nCorpo',
+  })),
 }))
+jest.mock('@open-mercato/shared/lib/email/send', () => ({ sendEmail: jest.fn(async () => undefined) }))
+jest.mock('@open-mercato/shared/lib/email/config', () => ({ resolveDefaultEmailFromAddress: () => 'service@demo.selena.test' }))
+jest.mock('@open-mercato/shared/lib/encryption/find', () => ({ findOneWithDecryption: jest.fn(async () => ({ name: 'Anna Kowalska' })) }))
+jest.mock('@open-mercato/core/modules/messages/lib/externalEmailBudget', () => ({ assertExternalEmailBudget: jest.fn(async () => undefined) }))
+jest.mock('@open-mercato/core/modules/auth/data/entities', () => ({ User: class User {} }))
 
 const reply = {
   language: 'pt',
@@ -15,8 +33,12 @@ const scope = { tenantId: '67903a29-64d2-4f90-a408-2522b893f197', organizationId
 const userId = '1f0e5d2c-7a41-4c3b-9d8e-2b6a4f1c0e93'
 const claimId = '9f67c3cb-d1dd-4f6d-ad79-b1968cc7b350'
 
-function buildCtx(allowed: boolean) {
-  const execute = jest.fn(async () => ({ result: { id: 'm1' } }))
+const sendEmailMock = sendEmail as jest.MockedFunction<typeof sendEmail>
+
+beforeEach(() => sendEmailMock.mockClear())
+
+function buildCtx(allowed: boolean, deduplicated = false) {
+  const execute = jest.fn(async () => ({ result: { id: 'm1', deduplicated } }))
   const services: Record<string, unknown> = {
     commandBus: { execute },
     rbacService: { userHasAllFeatures: jest.fn(async () => allowed) },
@@ -50,16 +72,48 @@ describe('customer reply e-mail', () => {
         recipients: [],
         subject: reply.subject,
         body: reply.body,
-        sendViaEmail: true,
+        sendViaEmail: false,
         objects: [{ entityModule: 'selena_demo', entityType: 'claim', entityId: claimId }],
         userId,
       }),
     }))
   })
 
+  it('sends the Selena template in the customer language, signed by the approving employee', async () => {
+    const { ctx } = buildCtx(true)
+    await sendCustomerReplyEmail(ctx, scope, claimId, reply)
+    expect(sendEmailMock).toHaveBeenCalledTimes(1)
+    expect(sendEmailMock).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'rui.carvalho@construmat-porto.test',
+      subject: reply.subject,
+      from: '"Anna Kowalska, Serviço Técnico Selena" <service@demo.selena.test>',
+      replyTo: 'service@demo.selena.test',
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      delivery: 'queued',
+    }))
+  })
+
+  it('does not send the e-mail again for a deduplicated message', async () => {
+    const { ctx } = buildCtx(true, true)
+    await expect(sendCustomerReplyEmail(ctx, scope, claimId, reply)).resolves.toBe('queued')
+    expect(sendEmailMock).not.toHaveBeenCalled()
+  })
+
+  it('builds the template details', () => {
+    expect(resolveReplyEmailCopy('pt-BR').department).toBe('Serviço Técnico Selena')
+    expect(resolveReplyEmailCopy('xx').department).toBe('Selena Technical Service')
+    expect(replyEmailSubject('Espuma', 'WTY-000007')).toBe('[WTY-000007] Espuma')
+    expect(replyEmailSubject('Reclamação WTY-000007', 'WTY-000007')).toBe('Reclamação WTY-000007')
+    expect(replyFromHeader('Ann "A" <x>', 'Dept', 'a@b.test')).toBe('"Ann A x, Dept" <a@b.test>')
+    expect(replyFromHeader(null, 'Dept', null)).toBeUndefined()
+    expect(formatReplyDate(new Date('2026-12-11T10:00:00Z'), 'pl')).toBe('11 grudnia 2026')
+  })
+
   it('skips the e-mail when the user may not send e-mail messages', async () => {
     const { ctx, execute } = buildCtx(false)
     await expect(sendCustomerReplyEmail(ctx, scope, claimId, reply)).resolves.toBe('not_permitted')
     expect(execute).not.toHaveBeenCalled()
+    expect(sendEmailMock).not.toHaveBeenCalled()
   })
 })
