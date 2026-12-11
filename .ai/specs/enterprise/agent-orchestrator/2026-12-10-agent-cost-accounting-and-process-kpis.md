@@ -79,7 +79,7 @@ interface PriceRule {
 - A daily worker fetches LiteLLM `model_prices_and_context_window.json` and models.dev `api.json`. URLs are configurable through env, and the job is off when `OM_AGENT_PRICING_SYNC=off`.
 - **Normalizing:** LiteLLM is per token and models.dev is per 1M; both become per-1M decimal strings. Tier and context suffixes in LiteLLM (`_above_272k_tokens`, `_batches`, `_flex`, `_priority`, `_above_1hr`) and models.dev `tiers[]` become rules.
 - A new schedule row is inserted only when the rules differ from the latest row.
-- **Cross-check:** meters that differ by more than `OM_AGENT_PRICING_DIFF_THRESHOLD` (default 5%) between the two sources create a `pricing_discrepancies` row (open/accepted/dismissed), shown in the review UI.
+- **Cross-check:** meters that differ by more than `OM_AGENT_PRICING_DIFF_THRESHOLD` (default 5%) between the two sources create a `pricing_discrepancies` row (open/accepted/dismissed/outdated), shown in the review UI. Two kinds of noise are dropped: a cache meter priced 0 by one source (it does not publish that meter), and a model whose every meter differs by the same ratio (e.g. a regional surcharge), which becomes one row with meter `all`. Open rows that no longer match the latest comparison become `outdated`.
 - Network failure leaves the last known rows in place and reports through `reportError`.
 
 ### Model choice
@@ -159,6 +159,8 @@ Index: `(provider, model, effective_from desc)` plus a tenant partial index.
 
 **`agent_pricing_discrepancies`** (new): `id, provider, model, meter, primary_source, primary_value, check_source, check_value, diff_pct, status, detected_at, resolved_by, resolved_at, created_at, updated_at`.
 
+**`agent_pricing_watched_models`** (new): `id, tenant_id, organization_id, provider, model, created_by, created_at, updated_at`, unique `(tenant_id, organization_id, provider, model)`. A star on a catalog row; hard-deleted on unstar.
+
 **`agent_runs`** (additive):
 - `cost_micros` bigint, nullable;
 - `pricing_version_id` uuid, nullable;
@@ -188,7 +190,7 @@ No PII. Price data is global, non-tenant reference data. Tenant overrides are sc
 
 ## 📝 UI/UX
 
-- **Settings → Agents → Model pricing.** A DataTable of models (provider, model, input, cached input, output, context tier, source badge, effective date, available marker). A row opens a drawer with the meter table, version history and "Add override" (a CrudForm that writes a new version). A discrepancy banner links to the review list. A "Sync now" button. The cache simulator is a collapsible card.
+- **Settings → Agents → Model pricing.** The default scope is **Tracked**: watched (starred) models, models used in the last 30 days, tenant overrides and agent default models. It loads only those model ids, so it skips the full multi-source catalog (about 120 ms instead of about 830 ms warm); All / Available / Used stay for search. A DataTable of models (provider, model, input, cached input, output, context tier, source badge, effective date, available marker). A row opens a drawer with the meter table, version history and "Add override" (a CrudForm that writes a new version). A discrepancy banner links to the review list. A "Sync now" button. The cache simulator is a collapsible card.
 - **Cost display.** A shared `formatCostMicros` shows sub-cent values (`$0.0071`). A tooltip shows the per-meter breakdown and the pricing source/version. Unpriced runs show "—" with a hint and a link to add a price.
 - **Agent overview.** Cost tiles: total, average per run, p95 per run, cost per proposal.
 - **Process detail.** A "Cost & value" card: case cost against the p50/p95 of this process, case value, and value÷cost.
@@ -202,7 +204,7 @@ No PII. Price data is global, non-tenant reference data. Tenant overrides are sc
 - **Sync source down, or a malformed entry:** skip it, keep the last rows, and report via `reportError`.
 - **Both sources missing a model:** only builtin or override rows apply.
 - **Currency:** the catalog is USD. `OM_AGENT_COST_CURRENCY` keeps its meaning for labels. No FX conversion in this spec.
-- **Percentiles:** a window with fewer than 5 samples shows the values with a "low sample" hint.
+- **Percentiles:** a window with fewer than 5 priced samples shows the values with a "low sample" hint (cost tiles, the Costs table, the KPI panel and the case Cost & value card).
 
 ## 📝 Risks & Impact Review
 
@@ -252,3 +254,20 @@ No PII. Price data is global, non-tenant reference data. Tenant overrides are sc
 - 5.2 Cache simulator function and panel.
 
 Integration coverage: pricing API (list, override, history, retire), cost-stats API, KPI snapshot API, and the process detail shows run cost and agent runs.
+
+## Implementation Status
+
+| Phase | Status | Notes |
+|---|---|---|
+| 1 Cost core | Done | Micros cost, breakdown and pricing version on runs; `recompute-costs` and `pricing-snapshot` CLI. |
+| 2 Pricing UI | Done | Catalog page, overrides, history, provider listings; agent header and configuration show the effective model and price per 1M. |
+| 3 Cost statistics | Done | Cost-stats API, agent tiles, Costs page, case Cost & value card, low-sample hint. |
+| 4 Goals and KPIs | Done | Definition goal/KPIs/value model, snapshot API, editor drawer, list KPI strip, Selena seeds. |
+| 5 Sync and review | Done | Daily sync worker, discrepancy queue with noise rules, cache simulator, tracked/watched catalog view. |
+
+Open: integration specs `TC-AGENT-COST-001..003` are written but not yet run — enterprise spec discovery in the Playwright config does not pick them up.
+
+## Changelog
+
+- 2026-12-11: Phases 2.4, 4.3 and 5 implemented. Added the low-sample hint, discrepancy noise rules (zero cache meter, uniform ratio → meter `all`) and the Tracked catalog scope with `agent_pricing_watched_models` (`POST`/`DELETE /api/agent_orchestrator/pricing/watched`).
+- 2026-12-10: Spec drafted; phases 1–4.2 implemented.
