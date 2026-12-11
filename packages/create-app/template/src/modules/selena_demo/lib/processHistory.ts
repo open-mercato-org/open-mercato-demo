@@ -127,12 +127,12 @@ export function buildSimulatedClaimCases(params: { orgKey: string; count: number
     if (opened.getTime() > params.now.getTime() - HOUR) opened.setTime(params.now.getTime() - 2 * HOUR)
 
     const channel = pick(random, [['api', 0.45], ['email', 0.3], ['staff', 0.25]] as const)
-    const installTemp = pick(random, [['5_to_35c', 0.68], ['below_5c', 0.22], ['above_35c', 0.1]] as const)
+    const installTemp = pick(random, [['5–35 °C', 0.68], ['below 5 °C', 0.22], ['above 35 °C', 0.1]] as const)
     const productLine = pick(random, [['FOAM-PRO65', 0.45], ['FOAM-WINTER', 0.3], ['SEAL-SIL', 0.25]] as const)
     const reasonCode = pick(random, [['warranty-defect', 0.82], ['transport-damage', 0.18]] as const)
     const valueEur = Math.min(1200, Math.round(60 + Math.exp(random() * 2.6) * 25))
     const priority = valueEur > 350 ? 'high' : 'normal'
-    const cold = installTemp === 'below_5c'
+    const cold = installTemp === 'below 5 °C'
     const fixed = daysAgo < PROMPT_FIX_DAYS_AGO
     const gateRetry = random() < (priority === 'high' ? 0.4 : 0.07)
     const disposition = chooseDisposition(random, { cold, fixed, autoEligible: !cold && priority === 'normal' && reasonCode === 'warranty-defect' })
@@ -248,7 +248,7 @@ export function buildSimulatedClaimCases(params: { orgKey: string; count: number
         priority,
         reasonCode,
         productLine,
-        installTemp,
+        installTemperature: installTemp,
         slaDueAt: new Date(opened.getTime() + SLA_HOURS * HOUR).toISOString(),
       },
       status,

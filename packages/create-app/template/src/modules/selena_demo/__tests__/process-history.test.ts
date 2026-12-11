@@ -26,8 +26,8 @@ describe('Selena process KPI history', () => {
     const decided = cases.filter((entry) => entry.proposal && entry.proposal.disposition !== 'pending')
     const correctedShare = (subset: typeof decided) =>
       subset.filter((entry) => entry.proposal?.correction).length / Math.max(1, subset.length)
-    const cold = decided.filter((entry) => entry.facets.installTemp === 'below_5c')
-    const rest = decided.filter((entry) => entry.facets.installTemp !== 'below_5c')
+    const cold = decided.filter((entry) => entry.facets.installTemperature === 'below 5 °C')
+    const rest = decided.filter((entry) => entry.facets.installTemperature !== 'below 5 °C')
     expect(cold.length).toBeGreaterThanOrEqual(3)
     expect(correctedShare(cold)).toBeGreaterThan(correctedShare(rest))
   })
