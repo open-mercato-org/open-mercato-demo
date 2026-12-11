@@ -1,13 +1,14 @@
 "use client"
 
 import * as React from 'react'
+import { cn } from '@open-mercato/shared/lib/utils'
 import { Plus, Save, Target, Trash2 } from 'lucide-react'
 import { Drawer, DrawerBody, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@open-mercato/ui/primitives/drawer'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { Input } from '@open-mercato/ui/primitives/input'
 import { Label } from '@open-mercato/ui/primitives/label'
 import { Textarea } from '@open-mercato/ui/primitives/textarea'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@open-mercato/ui/primitives/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectTriggerLeading, SelectValue } from '@open-mercato/ui/primitives/select'
 import { SectionHeader } from '@open-mercato/ui/backend/SectionHeader'
 import { useT } from '@open-mercato/shared/lib/i18n/context'
 import {
@@ -22,6 +23,8 @@ import {
   type ValueModelKind,
 } from '../../lib/processes/kpis/indicators'
 import { EDITOR_UNIT_SUFFIX, fromEditorUnit, toEditorUnit } from './kpiFormat'
+
+const LABEL_SPAN: Record<number, string> = { 1: 'sm:col-span-1', 2: 'sm:col-span-2' }
 
 export type ProcessGoalDraft = {
   goal: string | null
@@ -163,6 +166,7 @@ export function ProcessGoalEditor({ open, initial, busy, onOpenChange, onSave }:
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent
         side="right"
+        className="max-w-3xl"
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
             event.preventDefault()
@@ -229,6 +233,7 @@ export function ProcessGoalEditor({ open, initial, busy, onOpenChange, onSave }:
             {rows.map((row, index) => {
               const meta = KPI_INDICATOR_META[row.indicator]
               const suffix = EDITOR_UNIT_SUFFIX[meta.unit]
+              const usedColumns = 2 + (meta.statistics.length ? 1 : 0) + (meta.usesSlaHours ? 1 : 0)
               return (
                 <div key={row.id} className="space-y-3 rounded-lg border border-border p-3">
                   <div className="flex items-start justify-between gap-2">
@@ -240,7 +245,7 @@ export function ProcessGoalEditor({ open, initial, busy, onOpenChange, onSave }:
                       <Trash2 className="size-4" />
                     </Button>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
                     <div className="space-y-1">
                       <Label htmlFor={`${row.id}-target`}>
                         {t(meta.direction === 'max' ? 'agent_orchestrator.kpi.editor.targetMin' : 'agent_orchestrator.kpi.editor.targetMax')}{suffix ? ` (${suffix})` : ''}
@@ -270,7 +275,7 @@ export function ProcessGoalEditor({ open, initial, busy, onOpenChange, onSave }:
                         <Input id={`${row.id}-sla`} inputMode="decimal" value={row.slaHours} onChange={(event) => updateRow(index, { slaHours: event.target.value })} />
                       </div>
                     ) : null}
-                    <div className="col-span-2 space-y-1">
+                    <div className={cn('col-span-2 space-y-1', LABEL_SPAN[4 - usedColumns] ?? 'sm:col-span-4')}>
                       <Label htmlFor={`${row.id}-label`}>{t('agent_orchestrator.kpi.editor.label')}</Label>
                       <Input id={`${row.id}-label`} maxLength={120} value={row.label} placeholder={t(`agent_orchestrator.kpi.indicator.${row.indicator}`)} onChange={(event) => updateRow(index, { label: event.target.value })} />
                     </div>
@@ -281,10 +286,10 @@ export function ProcessGoalEditor({ open, initial, busy, onOpenChange, onSave }:
             {unusedIndicators.length > 0 ? (
               <Select value="" onValueChange={(value) => addKpi(value as KpiIndicator)}>
                 <SelectTrigger>
-                  <span className="inline-flex items-center gap-2 text-muted-foreground">
-                    <Plus className="size-4" />
-                    {t('agent_orchestrator.kpi.editor.add')}
-                  </span>
+                  <SelectTriggerLeading>
+                    <Plus className="size-4 text-muted-foreground" />
+                  </SelectTriggerLeading>
+                  <span className="text-muted-foreground">{t('agent_orchestrator.kpi.editor.add')}</span>
                 </SelectTrigger>
                 <SelectContent>
                   {unusedIndicators.map((indicator) => (
