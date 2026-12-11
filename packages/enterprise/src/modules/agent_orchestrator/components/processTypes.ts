@@ -39,6 +39,7 @@ export type ProcessSubjectFacets = {
 /** Mirrors the `ProcessInstance` projection row (GET /api/agent_orchestrator/executions/:id). */
 export type ProcessProjection = {
   workflowInstanceId: string
+  processDefinitionId?: string | null
   workflowId: string | null
   workflowVersion: string | null
   subjectType: string | null
@@ -46,6 +47,8 @@ export type ProcessProjection = {
   subjectLabel: string | null
   subjectTitle: string | null
   subjectValueMinor: number | null
+  /** Currency of the subject value; `currency` below is the AI cost currency. */
+  subjectCurrency?: string | null
   subjectFraud: boolean | null
   subjectFacets: ProcessSubjectFacets | null
   status: ProcessInstanceStatus
@@ -107,6 +110,7 @@ export type ProcessListRow = {
   currency: string | null
   openedAt: string | null
   subjectValueMinor: number | null
+  subjectCurrency?: string | null
   subjectFraud: boolean
 }
 
@@ -567,6 +571,7 @@ export function mapProcessProjection(item: Record<string, unknown>): ProcessProj
   const agentIdsRaw = (item.agent_ids ?? item.agentIds) as unknown
   return {
     workflowInstanceId,
+    processDefinitionId: str(item.process_definition_id) ?? str(item.processDefinitionId),
     workflowId: str(item.workflow_id) ?? str(item.workflowId),
     workflowVersion: str(item.workflow_version) ?? str(item.workflowVersion),
     subjectType: str(item.subject_type) ?? str(item.subjectType),
@@ -574,6 +579,7 @@ export function mapProcessProjection(item: Record<string, unknown>): ProcessProj
     subjectLabel: str(item.subject_label) ?? str(item.subjectLabel),
     subjectTitle: str(item.subject_title) ?? str(item.subjectTitle),
     subjectValueMinor: num(item.subject_value_minor ?? item.subjectValueMinor),
+    subjectCurrency: str(item.subject_currency) ?? str(item.subjectCurrency),
     subjectFraud: bool(item.subject_fraud ?? item.subjectFraud),
     subjectFacets: ((item.subject_facets ?? item.subjectFacets) as ProcessSubjectFacets | null) ?? null,
     status: processStatus(item.status),
@@ -613,6 +619,7 @@ export function mapProcessListRow(item: Record<string, unknown>): ProcessListRow
     currency: projection.currency,
     openedAt: projection.openedAt,
     subjectValueMinor: projection.subjectValueMinor,
+    subjectCurrency: projection.subjectCurrency ?? null,
     subjectFraud: projection.subjectFraud ?? false,
   }
 }

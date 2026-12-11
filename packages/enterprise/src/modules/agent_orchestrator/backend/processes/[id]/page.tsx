@@ -18,6 +18,7 @@ import { Button } from '@open-mercato/ui/primitives/button'
 import { JsonDisplay } from '@open-mercato/ui/backend/JsonDisplay'
 import { LoadingMessage, ErrorMessage } from '@open-mercato/ui/backend/detail'
 import { apiCall } from '@open-mercato/ui/backend/utils/apiCall'
+import { CaseCostValueCard } from '../../../components/processKpis/CaseCostValueCard'
 import { useT, useLocale } from '@open-mercato/shared/lib/i18n/context'
 import { confidenceFace, confidencePctOf } from '../../../components/cockpitStatus'
 import { shortCaseId } from '../../../components/subjectRef'
@@ -666,7 +667,7 @@ export default function ProcessDetailPage({ params }: { params?: { id?: string }
                   ? 'current'
                   : 'upcoming',
         }))
-  const claimedValue = formatSubjectValue(process.subjectValueMinor, process.currency, locale)
+  const claimedValue = formatSubjectValue(process.subjectValueMinor, process.subjectCurrency ?? process.currency, locale)
   const openedAge = formatAge(process.openedAt, t)
 
   // Day dividers are emitted inline as the day changes down the trace.
@@ -817,6 +818,16 @@ export default function ProcessDetailPage({ params }: { params?: { id?: string }
             </div>
           ) : null}
         </section>
+
+        <div className="mt-6">
+          <CaseCostValueCard
+            processDefinitionId={process.processDefinitionId ?? null}
+            costMicros={process.costMicros ?? (process.costMinor != null ? process.costMinor * 10_000 : null)}
+            runCount={process.runCount}
+            subjectValueMinor={process.subjectValueMinor}
+            subjectCurrency={process.subjectCurrency ?? null}
+          />
+        </div>
 
         {/* Split view: activity trace ↔ selected step detail */}
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">

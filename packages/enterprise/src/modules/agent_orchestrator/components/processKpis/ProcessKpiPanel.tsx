@@ -15,6 +15,7 @@ import { cn } from '@open-mercato/shared/lib/utils'
 import type { KpiWindow } from '../../lib/processes/kpis/indicators'
 import { CASE_TAIL_STAGE, type KpiResult, type KpiStatus, type ValueVsCost } from '../../lib/processes/kpis/engine'
 import type { KpiInsight } from '../../lib/processes/kpis/insights'
+import { agentLabelFor, useAgentLabelMap } from '../useAgentLabels'
 import { formatKpiValue, formatMinor } from './kpiFormat'
 
 export type ProcessKpiSnapshotView = {
@@ -129,8 +130,10 @@ export type ProcessKpiPanelProps = {
   refreshKey?: number
 }
 
-export function ProcessKpiPanel({ definitionId, goal, hasKpis, canEdit, onEdit, agentLabel = (id) => id, refreshKey = 0 }: ProcessKpiPanelProps) {
+export function ProcessKpiPanel({ definitionId, goal, hasKpis, canEdit, onEdit, agentLabel: agentLabelProp, refreshKey = 0 }: ProcessKpiPanelProps) {
   const t = useT()
+  const agentLabels = useAgentLabelMap()
+  const agentLabel = React.useCallback((agentId: string) => agentLabelProp?.(agentId) ?? agentLabelFor(agentLabels, agentId), [agentLabelProp, agentLabels])
   const locale = useLocale()
   const [window, setWindow] = React.useState<KpiWindow>('30d')
   const [snapshot, setSnapshot] = React.useState<ProcessKpiSnapshotView | null>(null)

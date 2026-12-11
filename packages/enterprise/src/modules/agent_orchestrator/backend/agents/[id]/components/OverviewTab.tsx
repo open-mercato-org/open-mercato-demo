@@ -13,6 +13,8 @@ import { DashCard } from './workspacePrimitives'
 import { formatConfidence, formatDateTime, formatDurationMs, formatNumber } from '../../../../components/types'
 import { outcomeVariant, runVolumeByDay, titleCase, type AgentMetrics, type RunRow, type WorkspaceTab } from './workspaceShared'
 import { IllustratedEmptyState } from '../../../../components/IllustratedEmptyState'
+import { CostTiles } from '../../../../components/costs/CostTiles'
+import { useCostStats } from '../../../../components/costs/costStatsView'
 
 type EvalSection = 'assertions' | 'cases' | 'runs'
 
@@ -159,11 +161,21 @@ export function OverviewTab({ agentId, metrics, runs, active, integrityRuleCount
     })
   }
 
+  const costStats = useCostStats({ window: '30d', groupBy: 'model', agentId, enabled: active })
   const spark = runVolumeByDay(runs, 14, Date.now())
   const sparkMax = Math.max(1, ...spark)
 
   return (
     <div className="space-y-4">
+    <section className="space-y-2" data-testid="agent-cost-tiles">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-foreground">{t('agent_orchestrator.costs.agentTitle', 'AI cost · last 30 days')}</h3>
+        <Link href={`/backend/costs`} className="text-xs text-primary hover:underline">
+          {t('agent_orchestrator.costs.openCosts', 'All costs')}
+        </Link>
+      </div>
+      <CostTiles stats={costStats.data} loading={costStats.loading && !costStats.data} scope="agent" />
+    </section>
     <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
       <div className="space-y-4">
         <DashCard title={t('agent_orchestrator.agentDetail.runVolume.title', 'Run volume · last 14 days')}>

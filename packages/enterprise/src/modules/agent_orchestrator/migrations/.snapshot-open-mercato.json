@@ -7654,6 +7654,23 @@
           "enumItems": [],
           "mappedType": "bigint"
         },
+        "subject_currency": {
+          "name": "subject_currency",
+          "type": "varchar(3)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 3,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
         "team_id": {
           "name": "team_id",
           "type": "uuid",

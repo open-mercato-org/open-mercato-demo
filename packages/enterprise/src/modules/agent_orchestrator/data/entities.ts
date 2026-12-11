@@ -1474,7 +1474,7 @@ export class ProcessInstance {
     | 'startPublishAfter' | 'startEventPublishedAt' | 'starterEnqueuedAt'
     | 'triggeredBy' | 'idempotencyKey' | 'input' | 'sourceEntityType' | 'sourceEntityId'
     | 'subjectType' | 'subjectId' | 'subjectLabel' | 'subjectTitle' | 'subjectFacets'
-    | 'subjectValueMinor' | 'subjectFraud'
+    | 'subjectValueMinor' | 'subjectCurrency' | 'subjectFraud'
     | 'status' | 'currentStage' | 'milestonesReached' | 'agentIds' | 'costMinor' | 'costMicros' | 'currency'
     | 'runCount' | 'pendingProposalCount'
     | 'outcomeType' | 'outcomeId' | 'outcomeLabel' | 'failureReason'
@@ -1569,6 +1569,10 @@ export class ProcessInstance {
   /** Claim value in minor units — High-value filter / value sort. Plaintext by design. Backed by a `bigint` column; hydrate as `number`, not MikroORM's default JS `bigint`. */
   @Property({ name: 'subject_value_minor', type: new BigIntType('number'), nullable: true })
   subjectValueMinor?: number | null
+
+  /** Currency of `subjectValueMinor` — independent of `currency`, which is the AI cost currency. */
+  @Property({ name: 'subject_currency', type: 'varchar', length: 3, nullable: true })
+  subjectCurrency?: string | null
 
   /** Fraud signal — Fraud-flagged filter. Plaintext by design. */
   @Property({ name: 'subject_fraud', type: 'boolean', nullable: true })

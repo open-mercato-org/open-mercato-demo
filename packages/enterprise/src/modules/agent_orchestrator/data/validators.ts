@@ -2060,6 +2060,17 @@ export const processKpiQuerySchema = z.object({
   window: z.enum(KPI_WINDOWS).default('30d'),
 })
 
+export const COST_STATS_GROUP_BY = ['agent', 'process', 'model', 'day'] as const
+export type CostStatsGroupBy = (typeof COST_STATS_GROUP_BY)[number]
+
+export const costStatsQuerySchema = z.object({
+  window: z.enum(KPI_WINDOWS).default('30d'),
+  groupBy: z.enum(COST_STATS_GROUP_BY).default('agent'),
+  agentId: z.string().min(1).max(200).optional(),
+  processDefinitionId: z.string().uuid().optional(),
+})
+export type CostStatsQuery = z.infer<typeof costStatsQuerySchema>
+
 const processDefinitionShape = {
   name: z.string().min(1).max(255),
   description: z.string().max(4000).nullable().optional(),

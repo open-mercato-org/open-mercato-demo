@@ -121,7 +121,7 @@ export async function loadCaseFacts(em: EntityManager, scope: ProcessScope, defi
   const rows = (await em.getConnection().execute(
     `select pi.id, pi.workflow_instance_id, pi.status, pi.subject_label, pi.subject_title, pi.outcome_type, pi.current_stage,
             pi.created_at, pi.opened_at, pi.completed_at, pi.cost_micros, pi.cost_minor, pi.run_count, pi.subject_value_minor,
-            pi.currency, pi.subject_facets, pi.agent_ids,
+            coalesce(pi.subject_currency, pi.currency) as currency, pi.subject_facets, pi.agent_ids,
             coalesce(p.total, 0)::int as proposals,
             coalesce(p.approved_human, 0)::int as approved_human,
             coalesce(p.auto_approved, 0)::int as auto_approved,

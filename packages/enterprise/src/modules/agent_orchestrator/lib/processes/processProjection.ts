@@ -267,6 +267,7 @@ export async function recomputeProcessInstance(
     row.subjectLabel = subject.subjectLabel ?? row.subjectLabel ?? null
     row.subjectTitle = subject.subjectTitle ?? row.subjectTitle ?? null
     row.subjectValueMinor = subject.valueMinor ?? row.subjectValueMinor ?? null
+    row.subjectCurrency = subject.currency ?? row.subjectCurrency ?? null
     row.subjectFraud = subject.fraud ?? row.subjectFraud ?? null
     row.subjectFacets = subject.facets ?? row.subjectFacets ?? null
     if (subject.currency && !row.currency) row.currency = subject.currency

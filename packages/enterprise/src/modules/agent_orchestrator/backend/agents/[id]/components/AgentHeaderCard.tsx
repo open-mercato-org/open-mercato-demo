@@ -23,6 +23,8 @@ import { useAgentTagSuggestions } from '../../../../components/useAgentTags'
 import { AGENT_ICON_NAMES } from '../../../../data/agentIcons'
 import { isAgentPreviewUiEnabled } from '../../../../lib/featureFlags'
 import { StatCell, PendingChip } from './workspacePrimitives'
+import { useCostStats } from '../../../../components/costs/costStatsView'
+import { formatCostMicros } from '../../../../components/trace/llmStepRows'
 import { statusVariant, titleCase, type AgentMetrics, type Autonomy } from './workspaceShared'
 
 export const ICON_DEFAULT = '__default__'
@@ -53,6 +55,8 @@ export function AgentHeaderCard({
   const t = useT()
   const locale = useLocale()
   const tagSuggestions = useAgentTagSuggestions()
+  const costStats = useCostStats({ window: '30d', groupBy: 'model', agentId: agent.id })
+  const exactAvgMicros = costStats.data && costStats.data.totals.pricedRuns > 0 ? costStats.data.totals.avgMicros : null
   const previewUi = isAgentPreviewUiEnabled()
   const overridePct = metrics.overrideRate == null ? null : Math.round(metrics.overrideRate * 100)
   const overrideGate = overridePct != null && overridePct > 30
@@ -174,9 +178,11 @@ export function AgentHeaderCard({
             ? <PendingChip label={noData} />
             : <span className={`text-xl font-bold tabular-nums ${overrideGate ? 'text-status-error-text' : 'text-foreground'}`}>{overridePct}%</span>}
         </StatCell>
-        <StatCell icon={Coins} label={t('agent_orchestrator.agents.list.col.cost', 'Cost / run (est.)')}>
+        <StatCell icon={Coins} label={exactAvgMicros != null ? t('agent_orchestrator.costs.header.avgRun', 'Cost / run (30 d)') : t('agent_orchestrator.agents.list.col.cost', 'Cost / run (est.)')}>
           {(() => {
-            const value = formatCostMinor(windowMetrics?.avgCostMinor ?? null, windowMetrics?.currency ?? null)
+            const value = exactAvgMicros != null
+              ? formatCostMicros(exactAvgMicros, costStats.data?.currency ?? 'USD', locale)
+              : formatCostMinor(windowMetrics?.avgCostMinor ?? null, windowMetrics?.currency ?? null)
             return value
               ? <span className="text-xl font-bold tabular-nums text-foreground">{value}</span>
               : <PendingChip label={noData} />
