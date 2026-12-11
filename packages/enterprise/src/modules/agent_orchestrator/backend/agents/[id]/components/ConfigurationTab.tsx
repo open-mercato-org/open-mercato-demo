@@ -15,6 +15,12 @@ import { TokenUsageCard } from './workspacePrimitives'
 import { AgentAccessSection } from './AgentAccessSection'
 import { AgentIntegrityRulesSection } from './AgentIntegrityRulesSection'
 import type { RuntimeTokenUsage } from './workspaceShared'
+import {
+  AI_ASSISTANT_AGENT_SETTINGS_HREF,
+  MODEL_PRICING_HREF,
+  formatPricePer1M,
+  useEffectiveModel,
+} from '../../../../components/costs/useEffectiveModel'
 
 type ConfigurationTabProps = {
   agent: AgentDetailView
@@ -27,6 +33,20 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
   const t = useT()
   const locale = useLocale()
   const defaultValue = t('agent_orchestrator.agentDetail.defaultValue', 'Default')
+  const effectiveModel = useEffectiveModel(agent).data
+  const modelPrice = effectiveModel?.price ?? null
+  const priceParts = modelPrice
+    ? [
+        ['input', modelPrice.inputPer1M],
+        ['cachedInput', modelPrice.cachedInputPer1M],
+        ['output', modelPrice.outputPer1M],
+      ]
+        .map(([meter, value]) => {
+          const formatted = formatPricePer1M(value, modelPrice.currency, locale)
+          return formatted ? t(`agent_orchestrator.costs.model.meter.${meter}`, '{price}', { price: formatted }) : null
+        })
+        .filter((part): part is string => part != null)
+    : []
   const [instructionsView, setInstructionsView] = React.useState<'read' | 'source'>('read')
 
   const copyInstructions = () => {
@@ -149,9 +169,35 @@ export function ConfigurationTab({ agent, runtimeTokens, onSkillClick, onPrincip
       >
           <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.fields.provider', 'Provider')}</dt>
-            <dd className="font-mono text-foreground">{agent.defaultProvider ?? defaultValue}</dd>
+            <dd className="font-mono text-foreground">{effectiveModel?.providerId ?? agent.defaultProvider ?? defaultValue}</dd>
             <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.fields.model', 'Model')}</dt>
-            <dd className="font-mono text-foreground">{agent.defaultModel ?? defaultValue}</dd>
+            <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-mono text-foreground">{effectiveModel?.modelId ?? agent.defaultModel ?? defaultValue}</span>
+              {effectiveModel?.source ? (
+                <span className="text-xs text-muted-foreground">
+                  {t(`agent_orchestrator.costs.model.source.${effectiveModel.source}`, effectiveModel.source)}
+                </span>
+              ) : null}
+              <Link href={AI_ASSISTANT_AGENT_SETTINGS_HREF} className="text-xs text-primary hover:underline">
+                {t('agent_orchestrator.costs.model.change', 'Change model')}
+              </Link>
+            </dd>
+            <dt className="text-muted-foreground">{t('agent_orchestrator.costs.model.price', 'Price / 1M tokens')}</dt>
+            <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {priceParts.length > 0 && modelPrice ? (
+                <>
+                  <span className="tabular-nums text-foreground">{priceParts.join(' · ')}</span>
+                  <span className="text-xs text-muted-foreground">{t(`agent_orchestrator.pricing.source.${modelPrice.source}`, modelPrice.source)}</span>
+                </>
+              ) : !effectiveModel?.modelId ? (
+                <span className="text-muted-foreground">—</span>
+              ) : (
+                <span className="text-status-warning-text">{t('agent_orchestrator.costs.model.unpriced', 'No price for this model — its runs are not counted')}</span>
+              )}
+              <Link href={MODEL_PRICING_HREF} className="text-xs text-primary hover:underline">
+                {t('agent_orchestrator.costs.openPricing', 'Open model pricing')}
+              </Link>
+            </dd>
             <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.fields.maxSteps', 'Max steps')}</dt>
             <dd className="tabular-nums text-foreground">{agent.loopMaxSteps != null ? String(agent.loopMaxSteps) : defaultValue}</dd>
             <dt className="text-muted-foreground">{t('agent_orchestrator.agentDetail.config.runtimeKind', 'Runtime')}</dt>

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from 'react'
+import Link from 'next/link'
 import { CircleCheck, Clock, Coins, Cpu, Hash, Pencil, Plus, Replace, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@open-mercato/ui/primitives/button'
 import { Avatar } from '@open-mercato/ui/primitives/avatar'
@@ -24,6 +25,7 @@ import { AGENT_ICON_NAMES } from '../../../../data/agentIcons'
 import { isAgentPreviewUiEnabled } from '../../../../lib/featureFlags'
 import { StatCell, PendingChip } from './workspacePrimitives'
 import { formatCostCompact, useCostStats } from '../../../../components/costs/costStatsView'
+import { MODEL_PRICING_HREF, formatPricePer1M, useEffectiveModel } from '../../../../components/costs/useEffectiveModel'
 import { statusVariant, titleCase, type AgentMetrics, type Autonomy } from './workspaceShared'
 
 export const ICON_DEFAULT = '__default__'
@@ -56,6 +58,10 @@ export function AgentHeaderCard({
   const tagSuggestions = useAgentTagSuggestions()
   const costStats = useCostStats({ window: '30d', groupBy: 'model', agentId: agent.id })
   const exactAvgMicros = costStats.data && costStats.data.totals.pricedRuns > 0 ? costStats.data.totals.avgMicros : null
+  const effectiveModel = useEffectiveModel(agent).data
+  const modelPrice = effectiveModel?.price ?? null
+  const priceIn = modelPrice ? formatPricePer1M(modelPrice.inputPer1M, modelPrice.currency, locale) : null
+  const priceOut = modelPrice ? formatPricePer1M(modelPrice.outputPer1M, modelPrice.currency, locale) : null
   const previewUi = isAgentPreviewUiEnabled()
   const overridePct = metrics.overrideRate == null ? null : Math.round(metrics.overrideRate * 100)
   const overrideGate = overridePct != null && overridePct > 30
@@ -191,7 +197,16 @@ export function AgentHeaderCard({
           <span className="text-xl font-bold tabular-nums text-foreground">{metrics.lastActive || '—'}</span>
         </StatCell>
         <StatCell icon={Cpu} label={t('agent_orchestrator.agentDetail.fields.model', 'Model')}>
-          <span className="truncate font-mono text-sm text-foreground">{agent.defaultModel ?? t('agent_orchestrator.agentDetail.defaultValue')}</span>
+          <div className="min-w-0">
+            <span className="block truncate font-mono text-sm text-foreground" title={effectiveModel?.providerId ?? undefined}>
+              {effectiveModel?.modelId ?? agent.defaultModel ?? t('agent_orchestrator.agentDetail.defaultValue')}
+            </span>
+            {priceIn && priceOut ? (
+              <Link href={MODEL_PRICING_HREF} className="mt-0.5 block truncate text-xs text-muted-foreground hover:text-primary hover:underline">
+                {t('agent_orchestrator.costs.model.pricePer1M', '{input} in · {output} out / 1M', { input: priceIn, output: priceOut })}
+              </Link>
+            ) : null}
+          </div>
         </StatCell>
         <StatCell icon={SlidersHorizontal} label={t('agent_orchestrator.agents.list.col.autonomy', 'Autonomy')}>
           <span className="text-xl font-bold text-foreground">{t(`agent_orchestrator.agents.list.autonomy.${autonomy}`, titleCase(autonomy))}</span>
