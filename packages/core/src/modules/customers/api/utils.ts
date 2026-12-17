@@ -1,11 +1,17 @@
 import { createScopedApiHelpers } from '@open-mercato/shared/lib/api/scoped'
 import type { EntityManager } from '@mikro-orm/postgresql'
-import { sql } from 'kysely'
 import type { CrudCtx } from '@open-mercato/shared/lib/crud/factory'
-import type { EntityId } from '@open-mercato/shared/modules/entities'
-import type { QueryCustomFieldSource, QueryJoinEdge, QueryEngine } from '@open-mercato/shared/lib/query/types'
-import { findEntityIdsBySearchTokensCompat, type SearchTokenDatabase } from '@open-mercato/shared/lib/search/tokenLookup'
-import { SortDir } from '@open-mercato/shared/lib/query/types'
+import { resolveSearchTokenKeyDepsFromContainer } from '@open-mercato/shared/lib/search/tokenKey'
+import {
+  findEntityIdsBySearchTokensAcrossSources,
+  type SearchTokenDatabase,
+  type SearchTokenLookupResult,
+} from '@open-mercato/shared/lib/search/tokenLookup'
+import { createSearchTokenAvailability, type SearchTokenProbeDb } from '@open-mercato/shared/lib/search/availability'
+import { resolveSearchConfig } from '@open-mercato/shared/lib/search/config'
+import type { AdvancedFilterTree } from '@open-mercato/shared/lib/query/advanced-filter-tree'
+import { getTelemetryRuntime } from '@open-mercato/shared/lib/telemetry/runtime'
+import { createLogger } from '@open-mercato/shared/lib/logger'
 
 const { withScopedPayload, parseScopedCommandInput } = createScopedApiHelpers({
   messages: {
@@ -15,6 +21,8 @@ const { withScopedPayload, parseScopedCommandInput } = createScopedApiHelpers({
 })
 
 const NO_MATCH_ID = '00000000-0000-0000-0000-000000000000'
+
+const logger = createLogger('customers')
 
 type SearchTokenMatchInput = {
   ctx: CrudCtx
@@ -33,6 +41,12 @@ type SearchTokenSource = {
     tenantColumn?: string
     organizationColumn?: string
   }
+}
+
+type SearchTokenSourcesInput = {
+  ctx: CrudCtx
+  sources: SearchTokenSource[]
+  query: string
 }
 
 function resolveSearchOrganizationIds(ctx: CrudCtx): string[] | null {
@@ -96,7 +110,6 @@ async function enrichSearchSourcesWithCustomFieldTokens(
     return {
       ...source,
       fields: Array.from(new Set([
-        'search_text',
         ...source.fields,
         ...(customFieldKeys ? Array.from(customFieldKeys) : []),
       ])),
@@ -104,102 +117,88 @@ async function enrichSearchSourcesWithCustomFieldTokens(
   })
 }
 
-async function findSearchTokenEntityIds({
+async function lookupSearchTokensAcrossSources({
   ctx,
-  entityType,
-  fields,
+  sources,
   query,
-}: SearchTokenMatchInput): Promise<string[] | null> {
+}: SearchTokenSourcesInput): Promise<SearchTokenLookupResult> {
+  const trimmed = query.trim()
+  if (!trimmed) return { matched: false, reason: 'empty-query' }
+
   const organizationIds = resolveSearchOrganizationIds(ctx)
-  if (organizationIds && organizationIds.length === 0) return []
+  if (organizationIds && organizationIds.length === 0) return { matched: true, ids: [] }
+
+  const enrichedSources = await enrichSearchSourcesWithCustomFieldTokens(ctx, sources)
   const em = ctx.container.resolve('em') as EntityManager
-  return findEntityIdsBySearchTokensCompat({
+  return findEntityIdsBySearchTokensAcrossSources({
     db: em.getKysely<SearchTokenDatabase>(),
-    entityType,
-    query,
-    fields,
+    sources: enrichedSources,
+    query: trimmed,
     scope: {
       tenantId: ctx.auth?.tenantId !== undefined ? ctx.auth?.tenantId ?? null : undefined,
       organizationIds: organizationIds ?? undefined,
     },
+    keyDeps: resolveSearchTokenKeyDepsFromContainer(ctx.container),
   })
 }
 
-async function mapScopedEntityIds({
-  ctx,
-  ids,
-  config,
-}: {
-  ctx: CrudCtx
-  ids: string[]
-  config: NonNullable<SearchTokenSource['mapToEntityIds']>
-}): Promise<string[]> {
-  if (!ids.length) return []
-
-  const em = ctx.container.resolve('em') as EntityManager
-  const db = em.getKysely<any>() as any
-  const sourceColumn = config.sourceColumn ?? 'id'
-  const tenantColumn = config.tenantColumn ?? 'tenant_id'
-  const organizationColumn = config.organizationColumn ?? 'organization_id'
-
-  let mapQuery = db
-    .selectFrom(config.table)
-    .select(config.targetColumn)
-    .where(sourceColumn, 'in', ids)
-
-  if (ctx.auth?.tenantId !== undefined) {
-    mapQuery = mapQuery.where(sql<boolean>`${sql.ref(tenantColumn)} is not distinct from ${ctx.auth?.tenantId ?? null}`)
-  }
-  const organizationIds = resolveSearchOrganizationIds(ctx)
-  if (organizationIds && organizationIds.length === 0) return []
-  if (organizationIds) {
-    mapQuery = mapQuery.where(organizationColumn, 'in', organizationIds)
-  }
-
-  const rows = await mapQuery.execute() as Array<Record<string, unknown>>
-  return rows
-    .map((row) => {
-      const value = row[config.targetColumn]
-      return typeof value === 'string' ? value : null
-    })
-    .filter((id): id is string => typeof id === 'string' && id.length > 0)
+export async function findMatchingEntityIdsBySearchTokensAcrossSources(
+  input: SearchTokenSourcesInput,
+): Promise<string[] | null> {
+  const lookup = await lookupSearchTokensAcrossSources(input)
+  if (lookup.matched) return lookup.ids
+  return lookup.reason === 'empty-query' ? null : []
 }
 
-export async function findMatchingEntityIdsBySearchTokensAcrossSources({
+async function hasSearchTokensInListScope(ctx: CrudCtx, entityType: string): Promise<boolean> {
+  const organizationIds = resolveSearchOrganizationIds(ctx)
+  if (organizationIds && organizationIds.length === 0) return false
+  const em = ctx.container.resolve('em') as EntityManager
+  const availability = createSearchTokenAvailability({
+    getDb: () => em.getKysely<SearchTokenDatabase>() as unknown as SearchTokenProbeDb,
+    getConfig: resolveSearchConfig,
+    applyOrganizationScope: (probe, column, scope) => probe.where(column, 'in', scope.ids),
+    logDebug: (event, payload) => {
+      if (event !== 'search:has-tokens-error') return
+      logger.warn('Search token probe failed; keeping the list text filter', {
+        entityType: payload.entity,
+        reason: payload.error,
+      })
+      getTelemetryRuntime()?.reportError(new Error('[internal] Search token probe failed'), {
+        module: 'customers',
+        code: 'customers.search_token_probe_failed',
+        attributes: { entityType: payload.entity },
+      })
+    },
+  })
+  return availability.hasTokens(
+    entityType,
+    ctx.auth?.tenantId ?? null,
+    organizationIds ? { ids: organizationIds, includeNull: false } : null,
+  )
+}
+
+/**
+ * Entity ids a list search can be restricted to. `null` means the caller must
+ * run its text filter (blank/unindexable query, search disabled, or no indexed
+ * tokens in the list scope). An empty array means the token lookup answered
+ * with zero matches across the organizations the list covers, so falling back
+ * to per-column `$ilike` is skipped (token-only list search semantics).
+ */
+export async function resolveListSearchEntityIds({
   ctx,
+  listEntityType,
   sources,
   query,
-}: {
-  ctx: CrudCtx
-  sources: SearchTokenSource[]
-  query: string
+}: SearchTokenSourcesInput & {
+  listEntityType: string
+  listQuery?: Record<string, unknown>
+  advancedFilterTree?: AdvancedFilterTree | null
 }): Promise<string[] | null> {
-  const trimmed = query.trim()
-  if (!trimmed) return null
-
-  const enrichedSources = await enrichSearchSourcesWithCustomFieldTokens(ctx, sources)
-  const perSource = await Promise.all(
-    enrichedSources.map(async (source) => {
-      const rawIds = await findSearchTokenEntityIds({
-        ctx,
-        entityType: source.entityType,
-        fields: source.fields,
-        query: trimmed,
-      })
-      if (rawIds === null) return null
-      return source.mapToEntityIds
-        ? await mapScopedEntityIds({ ctx, ids: rawIds, config: source.mapToEntityIds })
-        : rawIds
-    }),
-  )
-
-  const matchedIds = new Set<string>()
-  for (const entityIds of perSource) {
-    if (entityIds === null) return null
-    entityIds.forEach((id) => matchedIds.add(id))
-  }
-
-  return Array.from(matchedIds)
+  const selected = await lookupSearchTokensAcrossSources({ ctx, sources, query })
+  if (!selected.matched) return null
+  if (selected.ids.length > 0) return selected.ids
+  return (await hasSearchTokensInListScope(ctx, listEntityType)) ? [] : null
 }
 
 export async function findMatchingEntityIdsBySearchTokens({
@@ -268,59 +267,6 @@ export function applyEntityIdExclusion(
     ...(currentIdFilter ?? {}),
     $nin: Array.from(new Set([...currentNotIn, ...uniqueIds])),
   }
-}
-
-export async function findMatchingEntityIdsWithQueryEngine({
-  ctx,
-  entityId,
-  filters,
-  customFieldSources,
-  joins,
-}: {
-  ctx: CrudCtx
-  entityId: EntityId
-  filters: Record<string, unknown>
-  customFieldSources?: QueryCustomFieldSource[]
-  joins?: QueryJoinEdge[]
-}): Promise<string[]> {
-  const qe = ctx.container.resolve('queryEngine') as QueryEngine
-  const ids = new Set<string>()
-  const pageSize = 100
-  const maxPages = 1000
-  let page = 1
-
-  // Short-page termination: `total` is a display value, not a loop bound. The previous
-  // `while (ids.size < total)` could spin forever — `ids` is a Set, so duplicate ids across
-  // pages keep its size permanently below an inflated `total`. Fail closed at the page
-  // ceiling: a partial id set fed into advanced filtering would silently drop matches.
-  for (;;) {
-    const result = await qe.query(entityId, {
-      fields: ['id'],
-      filters,
-      page: { page, pageSize },
-      sort: [{ field: 'id', dir: SortDir.Asc }],
-      tenantId: ctx.auth?.tenantId ?? undefined,
-      organizationId: ctx.selectedOrganizationId ?? undefined,
-      organizationIds: ctx.organizationIds ?? undefined,
-      customFieldSources,
-      joins,
-    })
-
-    const items = result.items ?? []
-    for (const item of items) {
-      const id = item && typeof item === 'object' ? (item as Record<string, unknown>).id : null
-      if (typeof id === 'string' && id.length > 0) {
-        ids.add(id)
-      }
-    }
-    if (items.length < pageSize) break
-    if (page >= maxPages) {
-      throw new Error(`[internal] advanced-filter id resolution exceeded ${maxPages} pages; refusing to return a partial id set`)
-    }
-    page += 1
-  }
-
-  return Array.from(ids)
 }
 
 export { withScopedPayload, parseScopedCommandInput }
