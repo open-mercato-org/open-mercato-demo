@@ -307,6 +307,10 @@ if (enterpriseModulesEnabled && parseBooleanWithDefault(process.env.OM_ENABLE_EN
   }
 }
 
+if (parseBooleanWithDefault(process.env.OM_ENABLE_CRM_DEMO, false)) {
+  enabledModules.push({ id: 'crm_demo', from: '@app', overrides: { nav: { groupOrder: ['crm_demo.nav.group'] } } })
+}
+
 if (enterpriseModulesEnabled && parseBooleanWithDefault(process.env.OM_ENABLE_ENTERPRISE_MODULES_BACKUPS, false)) {
   enabledModules.push({ id: 'backups', from: '@open-mercato/enterprise' })
 }

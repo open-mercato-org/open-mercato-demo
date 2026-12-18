@@ -34,7 +34,7 @@ export function FilterBarRow({
   // That picker is not wired up in this slice (it would need AdvancedFilterPanel integration),
   // so the affordance is intentionally omitted instead of shipping a "coming next" toast.
   return (
-    <div className="flex items-center gap-2 rounded-lg bg-muted/40 py-2 pr-3.5">
+    <div data-kanban-part="filters" className="flex items-center gap-2 rounded-lg bg-muted/40 py-2 pr-3.5">
       <HorizontalScrollRow
         className="min-w-0 flex-1"
         contentClassName="flex-nowrap p-1"

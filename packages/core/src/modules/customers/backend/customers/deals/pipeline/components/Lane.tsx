@@ -281,6 +281,7 @@ function LaneImpl({
 
       {onQuickAddClick ? <DashedTileButton
         onClick={handleQuickAdd}
+        part="quick-add"
         className="h-11"
         ariaLabel={translateWithFallback(
           t,

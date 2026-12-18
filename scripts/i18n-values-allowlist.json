@@ -19,7 +19,14 @@
     "sales.recurring.totalLabel": "{label} ({interval})",
     "storage_s3.credentials.accessKeyId.placeholder": "AKIAIOSFODNN7EXAMPLE",
     "storage_s3.credentials.region.placeholder": "eu-central-1",
-    "tillio.credentials.timeZone.placeholder": "Europe/Warsaw"
+    "tillio.credentials.timeZone.placeholder": "Europe/Warsaw",
+    "crm_demo.askAi.title": "Ask AI",
+    "crm_demo.deck.askAi": "Ask AI",
+    "crm_demo.nav.group": "Smart CRM",
+    "crm_demo.pricing.preview.customer": "Alder Construction · 240 m² · 35°",
+    "crm_demo.card.llm": "LLM",
+    "crm_demo.dialogs.agent.llm": "LLM",
+    "crm_demo.card.ai": "AI"
   },
   "locales": {
     "de": {
@@ -35,11 +42,21 @@
       "security.admin.portalMfa.enforcement.optional": "Optional",
       "security.admin.portalMfa.fields.status": "Status",
       "security.admin.portalMfa.methods.passkey": "Passkey",
-      "security.portal.methods.passkey": "Passkey"
+      "security.portal.methods.passkey": "Passkey",
+      "crm_demo.deals.title": "Deals",
+      "crm_demo.integrations.categories.marketing": "Marketing",
+      "crm_demo.permissions.groups.deals": "Deals",
+      "crm_demo.permissions.groups.workflows": "Workflows",
+      "crm_demo.priority.kanbanTab": "Kanban",
+      "crm_demo.workflows.title": "Workflows"
     },
     "es": {
       "auth.audit.resources.user.fields.roles": "Roles",
-      "data_exit.common.no": "No"
+      "data_exit.common.no": "No",
+      "crm_demo.card.age.days": "{count} d",
+      "crm_demo.card.age.minutes": "{count} min",
+      "crm_demo.dialogs.reply.subject": "Re: {subject}",
+      "crm_demo.priority.kanbanTab": "Kanban"
     },
     "pl": {
       "auth.audit.resources.user.fields.email": "Email",
@@ -49,7 +66,20 @@
       "content.legalDocuments.filters.status": "Status",
       "data_exit.form.tenant": "Tenant",
       "data_exit.list.columns.status": "Status",
-      "security.admin.portalMfa.fields.status": "Status"
+      "security.admin.portalMfa.fields.status": "Status",
+      "crm_demo.askAi.pricing.rule": "Roof geometry & cutting → At or above",
+      "crm_demo.askAi.workflow.name": "Quote follow-up",
+      "crm_demo.card.age.days": "{count} d",
+      "crm_demo.card.age.minutes": "{count} min",
+      "crm_demo.dialogs.fields.panel": "Panel",
+      "crm_demo.dialogs.reply.subject": "Re: {subject}",
+      "crm_demo.integrations.categories.marketing": "Marketing",
+      "crm_demo.pricing.title": "Pricing engine",
+      "crm_demo.priority.kanbanTab": "Kanban",
+      "crm_demo.workflows.start": "Start"
+    },
+    "ko": {
+      "crm_demo.dialogs.reply.subject": "Re: {subject}"
     }
   }
 }

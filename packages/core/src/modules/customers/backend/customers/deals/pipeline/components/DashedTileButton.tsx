@@ -14,6 +14,7 @@ export type DashedTileButtonProps = {
    * `min-h-[60vh]` + `flex-col`, quick-add needs `h-11`, show-more needs `px-3 py-2.5`).
    */
   className?: string
+  part?: string
   children: React.ReactNode
 }
 
@@ -34,6 +35,7 @@ export function DashedTileButton({
   ariaLabel,
   title,
   className,
+  part,
   children,
 }: DashedTileButtonProps): React.ReactElement {
   return (
@@ -44,6 +46,7 @@ export function DashedTileButton({
       disabled={disabled}
       aria-label={ariaLabel}
       title={title}
+      data-kanban-part={part}
       className={`group flex items-center justify-center gap-2.5 rounded-lg border border-dashed border-muted-foreground/60 bg-muted/40 text-sm font-semibold leading-normal text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${className ?? ''}`.trim()}
     >
       {children}

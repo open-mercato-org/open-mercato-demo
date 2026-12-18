@@ -175,6 +175,7 @@ type DealApiRecord = Record<string, unknown> & {
 
 const DEFAULT_SORT: SortOption = 'updated_desc'
 const LANE_PAGE_SIZE = 25
+const LIVE_REFRESH_DEBOUNCE_MS = 300
 const FALLBACK_TONES: FilterOptionTone[] = ['success', 'warning', 'error', 'info', 'neutral', 'brand']
 // Module-level singleton so empty lanes get the same array reference every render —
 // React.memo's identity check on the `deals` prop holds across renders.
@@ -1000,6 +1001,24 @@ export default function DealsKanbanPage(): React.ReactElement {
     // Clear appended pages — they'll be re-fetched on demand by the user
     setExtraCardsByStage({})
   }, [queryClient])
+
+  const liveRefreshTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  React.useEffect(() => () => {
+    if (liveRefreshTimerRef.current) clearTimeout(liveRefreshTimerRef.current)
+  }, [])
+
+  useAppEvent(
+    'customers.deal.*',
+    () => {
+      if (liveRefreshTimerRef.current) return
+      liveRefreshTimerRef.current = setTimeout(() => {
+        liveRefreshTimerRef.current = null
+        invalidateKanbanData()
+      }, LIVE_REFRESH_DEBOUNCE_MS)
+    },
+    [invalidateKanbanData],
+  )
 
   const trackedBulkProgressJobIdsRef = React.useRef(new Set<string>())
 

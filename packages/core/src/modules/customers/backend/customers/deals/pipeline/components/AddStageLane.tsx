@@ -20,6 +20,7 @@ export function AddStageLane({ onClick, disabled = false }: AddStageLaneProps): 
       onClick={onClick}
       disabled={disabled}
       ariaLabel={label}
+      part="add-stage"
       className={`${LANE_WIDTH_CLASS} flex-none flex-col rounded-xl px-3.5 py-5 text-muted-foreground hover:text-foreground min-h-[60vh]`}
     >
       <span className="text-3xl font-bold leading-none">+</span>
